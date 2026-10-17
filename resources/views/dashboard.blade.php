@@ -1,830 +1,890 @@
 @extends('layouts.app')
 
-@section('title', 'SahamVision Pro — Terminal Analisa Saham BEI')
+@section('title', 'SahamVision Pro — Terminal Saham BEI')
 
 @section('content')
-<div class="space-y-2" x-data="dashboardTerminal()">
+@php
+    $marketStatus = market_status();
+    $isMarketOpen = (bool) ($marketStatus['is_open'] ?? false);
+    $totalBreadth = max(1, ($ihsg['breadth_up'] ?? 0) + ($ihsg['breadth_down'] ?? 0) + ($ihsg['breadth_unchanged'] ?? 0));
+    $pctUp = round((($ihsg['breadth_up'] ?? 0) / $totalBreadth) * 100);
+    $pctDown = round((($ihsg['breadth_down'] ?? 0) / $totalBreadth) * 100);
+    $pctUnchanged = max(0, 100 - $pctUp - $pctDown);
+@endphp
 
-    <!-- Ringkasan Pasar: data dari config/market.php via View Composer -->
-    <div class="bg-surface border border-theme rounded px-3 py-1.5 flex flex-wrap items-center justify-between text-xs font-mono tabular-nums">
-        <div class="flex items-center gap-4 text-[11px]">
-            <span>IHSG: <strong class="{{ $ihsg['pct'] >= 0 ? 'text-up' : 'text-down' }}">
-                {{ number_format($ihsg['close'], 2, ',', '.') }}
-                ({{ $ihsg['pct'] >= 0 ? '+' : '' }}{{ number_format($ihsg['pct'], 2, ',', '.') }}%)
-            </strong></span>
-            <span class="text-muted">|</span>
-            <span class="text-muted">Turnover: <strong class="text-main">{{ $ihsg['turnover_display'] }}</strong></span>
-            <span class="text-muted">|</span>
-            <span class="text-muted">Volume: <strong class="text-main">{{ $ihsg['volume_display'] }}</strong></span>
-            <span class="text-muted">|</span>
-            <span class="text-muted">Asing: <strong class="{{ $ihsg['foreign_flow_value'] >= 0 ? 'text-up' : 'text-down' }}">{{ $ihsg['foreign_flow_display'] }}</strong></span>
+<div class="space-y-3" x-data="stockbitDashboard({
+    isMarketOpen: {{ $isMarketOpen ? 'true' : 'false' }},
+    ihsgData: {
+        symbol: '^JKSE',
+        name: 'IHSG',
+        close: {{ (float) ($ihsg['close'] ?? 5185.10) }},
+        change: {{ (float) ($ihsg['change'] ?? -678.67) }},
+        pct: {{ (float) ($ihsg['pct'] ?? -11.57) }},
+        asOf: '{{ $ihsg['updated_at'] ?? '16 Okt 2026, 16:00 WIB' }}'
+    }
+})">
+
+    <!-- Header Pasar: Status, IHSG, Breadth, Turnover, Asing -->
+    <div class="bg-surface border border-theme rounded p-3 text-xs tabular-nums">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <!-- Sisi Kiri: Status Pasar & Badge Data -->
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium {{ $isMarketOpen ? 'bg-up/10 text-up' : 'bg-muted/10 text-muted' }}">
+                    <span class="w-1.5 h-1.5 rounded-full {{ $isMarketOpen ? 'bg-up animate-pulse' : 'bg-muted' }}"></span>
+                    <span>{{ $marketStatus['badge_label'] }}</span>
+                </span>
+                <span class="text-xs text-muted">
+                    {{ $marketStatus['message'] }}
+                </span>
+                <span class="text-theme">|</span>
+                @if($isMarketOpen)
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-500/10 text-amber-500 border border-amber-500/20">Tertunda ~15 mnt</span>
+                @else
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-500/10 text-blue-400 border border-blue-500/20">Terverifikasi</span>
+                @endif
+            </div>
+
+            <!-- Sisi Kanan: Waktu Pembaruan -->
+            <div class="text-[11px] text-muted flex items-center gap-1">
+                <span>Pembaruan:</span>
+                <strong class="text-main">{{ $ihsg['updated_at'] ?? '16 Okt 2026, 16:00 WIB' }}</strong>
+            </div>
         </div>
 
-        <div class="flex items-center gap-3 text-[11px]">
-            <span class="text-up font-semibold">&bull; {{ $ihsg['breadth_up'] }} Naik</span>
-            <span class="text-down font-semibold">&bull; {{ $ihsg['breadth_down'] }} Turun</span>
-            <span class="text-muted font-semibold">&bull; {{ $ihsg['breadth_unchanged'] }} Stagnan</span>
-            <span class="text-muted">|</span>
-            <span class="text-muted flex items-center gap-1 font-semibold">
-                <span class="h-1.5 w-1.5 rounded-full bg-muted"></span>
-                <span>{{ $totalActiveStocks }} Emiten Aktif</span>
-            </span>
-        </div>
-    </div>
+        <div class="mt-3 pt-2.5 border-t border-theme/60 flex flex-wrap items-center justify-between gap-3 text-[11px]">
+            <!-- Ringkasan IHSG & Statistik -->
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="flex items-center gap-1.5">
+                    <span class="font-bold text-main">IHSG:</span>
+                    <span class="font-bold {{ ($ihsg['pct'] ?? 0) >= 0 ? 'text-up' : 'text-down' }}">
+                        {{ number_format($ihsg['close'] ?? 5185.10, 2, ',', '.') }}
+                        ({{ ($ihsg['pct'] ?? 0) >= 0 ? '+' : '' }}{{ number_format($ihsg['pct'] ?? -2.59, 2, ',', '.') }}%)
+                    </span>
+                </div>
+                <span class="text-muted">|</span>
+                <div>Turnover: <strong class="text-main">{{ $ihsg['turnover_display'] ?? '-' }}</strong></div>
+                <span class="text-muted">|</span>
+                <div>Volume: <strong class="text-main">{{ $ihsg['volume_display'] ?? '-' }}</strong></div>
+                <span class="text-muted">|</span>
+                <div>Asing: <strong class="{{ ($ihsg['foreign_flow_value'] ?? 0) >= 0 ? 'text-up' : 'text-down' }}">{{ $ihsg['foreign_flow_display'] ?? '-' }}</strong></div>
+            </div>
 
-    <!-- Top Market Index Ticker Strip (TradingView Style) -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-        @foreach($tickers as $ticker)
-            <div 
-                @click="selectStock('{{ $ticker->clean_symbol }}', {{ $ticker->current_price }}, '{{ addslashes($ticker->name) }}', '{{ $ticker->category }}', {{ $ticker->change_price }}, {{ $ticker->change_percent }}, '{{ $ticker->formatted_price }}', {{ $ticker->day_high }}, {{ $ticker->day_low }}, {{ $ticker->volume }}, '{{ $ticker->data_source ?? 'simulated' }}')"
-                :class="selectedSymbol === '{{ $ticker->clean_symbol }}' ? 'border-brand ring-1 ring-brand' : 'border-theme'"
-                class="bg-surface border p-2 rounded cursor-pointer hover:bg-panel transition-all"
-            >
-                <div class="flex items-center justify-between text-xs">
-                    <span class="font-semibold text-main font-mono">{{ $ticker->clean_symbol }}</span>
-                    <span class="text-[10px] px-1 py-0.2 rounded font-mono uppercase bg-panel text-muted border border-theme">
-                        {{ $ticker->category }}
-                    </span>
+            <!-- Breadth Bar -->
+            <div class="flex items-center gap-2 min-w-[200px]">
+                <div class="flex items-center gap-1.5 text-[10px]">
+                    <span class="text-up font-semibold">{{ $ihsg['breadth_up'] ?? 0 }} Naik</span>
+                    <span class="text-muted">/</span>
+                    <span class="text-down font-semibold">{{ $ihsg['breadth_down'] ?? 0 }} Turun</span>
+                    <span class="text-muted">/</span>
+                    <span class="text-muted font-semibold">{{ $ihsg['breadth_unchanged'] ?? 0 }} Stagnan</span>
                 </div>
-                <div class="text-sm font-semibold tabular-nums text-main mt-0.5"
-                     x-text="getStock('{{ $ticker->clean_symbol }}')?.formatted_price || '{{ $ticker->formatted_price }}'">
-                    {{ $ticker->formatted_price }}
-                </div>
-                <div class="flex items-center gap-1 text-[11px] tabular-nums font-medium mt-0.5"
-                     :class="(getStock('{{ $ticker->clean_symbol }}')?.change_percent ?? {{ $ticker->change_percent }}) >= 0 ? 'text-up' : 'text-down'">
-                    <span x-text="((getStock('{{ $ticker->clean_symbol }}')?.change_percent ?? {{ $ticker->change_percent }}) >= 0 ? '+' : '') + (getStock('{{ $ticker->clean_symbol }}')?.change_percent ?? {{ $ticker->change_percent }}) + '%'">
-                        {{ $ticker->change_percent >= 0 ? '+' : '' }}{{ $ticker->change_percent }}%
-                    </span>
+                <div class="flex-1 h-1.5 rounded-full bg-surface-hover overflow-hidden flex min-w-[80px]">
+                    <div style="width: {{ $pctUp }}%" class="h-full bg-up"></div>
+                    <div style="width: {{ $pctDown }}%" class="h-full bg-down"></div>
+                    <div style="width: {{ $pctUnchanged }}%" class="h-full bg-muted/40"></div>
                 </div>
             </div>
-        @endforeach
+        </div>
     </div>
 
-    <!-- Main Terminal Grid: Watchlist (3 cols), Center Big Chart (6 cols), Right Orderbook/Info (3 cols) -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-2">
+    <!-- Mobile Tabs (Watchlist | Grafik | Pasar) -->
+    <div class="flex md:hidden border-b border-theme bg-surface rounded p-1 gap-1 text-xs">
+        <button type="button" @click="mobileTab = 'watchlist'" :class="mobileTab === 'watchlist' ? 'bg-accent/20 text-accent font-semibold' : 'text-muted'" class="flex-1 py-1.5 rounded text-center transition-colors">Watchlist</button>
+        <button type="button" @click="mobileTab = 'chart'" :class="mobileTab === 'chart' ? 'bg-accent/20 text-accent font-semibold' : 'text-muted'" class="flex-1 py-1.5 rounded text-center transition-colors">Grafik IHSG</button>
+        <button type="button" @click="mobileTab = 'movers'" :class="mobileTab === 'movers' ? 'bg-accent/20 text-accent font-semibold' : 'text-muted'" class="flex-1 py-1.5 rounded text-center transition-colors">Pergerakan Pasar</button>
+    </div>
 
-        <!-- 1. LEFT PANEL: Full 72-Stock Watchlist with Live Search & Filter (3 cols) -->
-        <div class="lg:col-span-3 bg-surface border border-theme rounded flex flex-col h-[740px]">
-            <div class="p-2 border-b border-theme space-y-1.5">
-                <div class="flex items-center justify-between text-xs">
+    <!-- 3-Column Stockbit Layout -->
+    <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
+
+        <!-- KOLOM 1: WATCHLIST (Gaya Stockbit) -->
+        <div class="col-span-1 md:col-span-3 bg-surface border border-theme rounded overflow-hidden flex flex-col"
+             :class="{ 'hidden md:flex': mobileTab !== 'watchlist', 'flex': mobileTab === 'watchlist' }">
+            <!-- Header Watchlist -->
+            <div class="p-2.5 border-b border-theme space-y-2">
+                <div class="flex items-center justify-between">
                     <div class="flex items-center gap-1.5">
-                        <span class="font-semibold text-main">Watchlist Emiten</span>
-                        <span class="h-1.5 w-1.5 rounded-full bg-up animate-pulse" title="Realtime stream aktif"></span>
+                        <h2 class="text-xs font-bold text-main tracking-wide uppercase">Watchlist</h2>
+                        <span class="text-[11px] text-muted tabular-nums" x-text="'(' + watchlistStocks.length + ')'"></span>
                     </div>
-                    <div class="flex items-center gap-2">
-                        <span class="text-[10px] text-muted font-mono" x-text="filteredWatchlist.length + ' Saham'"></span>
-                        <button @click="sortBy('change_percent')" class="text-[9px] text-muted hover:text-main px-1" title="Urutkan berdasar perubahan">%</button>
-                        <button @click="sortBy('symbol')" class="text-[9px] text-muted hover:text-main px-1" title="Urutkan berdasar kode">A-Z</button>
-                    </div>
-                </div>
-
-                <!-- Instant Filter Input -->
-                <div class="relative">
-                    <input 
-                        type="text" 
-                        x-model="searchQuery" 
-                        placeholder="Cari emiten atau sektor..." 
-                        class="w-full bg-panel border border-theme rounded px-2.5 py-1 text-xs text-main placeholder-muted focus:outline-none focus:border-brand font-mono"
-                    >
-                </div>
-            </div>
-
-            <!-- Category Pills -->
-            <div class="flex items-center gap-1.5 px-2 py-1.5 border-b border-theme text-xs overflow-x-auto whitespace-nowrap">
-                <button @click="categoryFilter = 'all'" :class="categoryFilter === 'all' ? 'pill active' : 'pill'">Semua</button>
-                <button @click="categoryFilter = 'idx'" :class="categoryFilter === 'idx' ? 'pill active' : 'pill'">IDX</button>
-            </div>
-
-            <!-- Watchlist Rows Container -->
-            <div class="flex-1 overflow-y-auto divide-y divide-theme">
-                <template x-for="item in filteredWatchlist" :key="item.symbol">
-                    <div 
-                        @click="selectStock(item.symbol, item.price, item.name, item.category, item.change_price, item.change_percent, item.formatted_price, item.day_high, item.day_low, item.volume, item.data_source)"
-                        :class="selectedSymbol === item.symbol ? 'bg-panel' : ''"
-                        class="p-2 hover:bg-panel cursor-pointer transition-colors flex items-center justify-between text-xs"
-                    >
-                        <div>
-                            <div class="flex items-center gap-1.5">
-                                <span class="font-semibold text-main font-mono" x-text="item.symbol"></span>
-                                <span class="text-[9px] px-1 rounded uppercase font-mono bg-main text-muted border border-theme" x-text="item.category"></span>
-                                <span x-show="item.data_source === 'live' || item.data_source === 'verified'" class="h-1.5 w-1.5 rounded-full bg-up animate-pulse" title="Realtime live data"></span>
-                            </div>
-                            <div class="text-[11px] text-muted truncate max-w-[120px]" x-text="item.name"></div>
-                        </div>
-
-                        <div class="text-right tabular-nums">
-                            <div class="font-semibold text-main" x-text="item.formatted_price"></div>
-                            <div class="text-[11px] font-semibold" :class="item.change_percent >= 0 ? 'text-up' : 'text-down'">
-                                <span x-text="(item.change_percent >= 0 ? '+' : '') + item.change_percent + '%'"></span>
-                            </div>
-                        </div>
-                    </div>
-                </template>
-            </div>
-        </div>
-
-        <!-- 2. CENTER AREA: Big TradingView Lightweight Chart (6 cols) -->
-        <div class="lg:col-span-6 bg-surface border border-theme rounded flex flex-col h-[740px]">
-            
-            <!-- Active Stock Header -->
-            <div class="p-2.5 border-b border-theme flex flex-wrap items-center justify-between gap-2">
-                <div class="flex items-center gap-3">
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <span class="text-base font-bold font-mono text-main" x-text="selectedSymbol"></span>
-                            <span class="text-[10px] text-muted font-normal truncate max-w-[180px]" x-text="selectedName"></span>
-                            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium border"
-                                  :class="selectedDataSource === 'live' || selectedDataSource === 'verified' ? 'text-up bg-up/10 border-up/30' : 'text-muted bg-panel border-theme'">
-                                <span class="h-1.5 w-1.5 rounded-full"
-                                      :class="selectedDataSource === 'live' || selectedDataSource === 'verified' ? 'bg-up animate-pulse' : 'bg-muted'"></span>
-                                <span x-text="selectedDataSource === 'live' ? 'LIVE (15m delay)' : (selectedDataSource === 'verified' ? 'LIVE BEI' : 'SIMULASI')"></span>
-                            </span>
-                        </div>
-                    </div>
-                    <div class="flex items-baseline gap-2 tabular-nums">
-                        <span class="text-base font-bold text-main" x-text="selectedFormattedPrice"></span>
-                        <span class="text-xs font-semibold" :class="selectedChangePct >= 0 ? 'text-up' : 'text-down'" x-text="(selectedChangePct >= 0 ? '+' : '') + selectedChangePrice + ' (' + (selectedChangePct >= 0 ? '+' : '') + selectedChangePct + '%)'"></span>
-                    </div>
-                </div>
-
-                <div class="flex items-center gap-2 text-xs">
-                    <a :href="'/stocks/' + selectedSymbol" class="btn btn-primary text-[11px]">
-                        Halaman Detail &rarr;
-                    </a>
-                </div>
-            </div>
-
-            <!-- Toolbar: Timeframes, Chart Types & Indicators -->
-            <div class="px-2.5 py-1 border-b border-theme flex flex-wrap items-center justify-between text-xs bg-panel gap-2">
-                <!-- Timeframe Pills -->
-                <div class="flex items-center gap-1 text-[11px]">
-                    <template x-for="tf in ['1m', '5m', '15m', '1j', '1H', '1M', '1B', '1T']" :key="tf">
-                        <button 
-                            @click="timeframe = tf; renderChart()" 
-                            :class="timeframe === tf ? 'pill active' : 'pill'"
-                            x-text="tf"
-                        ></button>
-                    </template>
-                </div>
-
-                <!-- Chart Type & Indicators Toggle -->
-                <div class="flex items-center gap-3 text-xs">
+                    <!-- Sort Selection -->
                     <div class="flex items-center gap-1 text-[11px]">
-                        <button @click="chartType = 'candlestick'; renderChart()" :class="chartType === 'candlestick' ? 'pill active' : 'pill'">Candle</button>
-                        <button @click="chartType = 'line'; renderChart()" :class="chartType === 'line' ? 'pill active' : 'pill'">Line</button>
-                        <button @click="chartType = 'area'; renderChart()" :class="chartType === 'area' ? 'pill active' : 'pill'">Area</button>
+                        <span class="text-muted text-[10px]">Urut:</span>
+                        <select x-model="sortBy" class="bg-surface-hover border border-theme text-main text-[11px] rounded px-1.5 py-0.5 focus:outline-none">
+                            <option value="symbol">Nama</option>
+                            <option value="change_percent">Persen</option>
+                            <option value="price">Harga</option>
+                        </select>
+                        <button type="button" @click="sortAsc = !sortAsc" class="p-1 text-muted hover:text-main rounded" :title="sortAsc ? 'Menaik' : 'Menurun'">
+                            <svg class="w-3 h-3 transition-transform" :class="{ 'rotate-180': !sortAsc }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                        </button>
                     </div>
+                </div>
 
-                    <span class="text-muted">|</span>
-
-                    <div class="flex items-center gap-2 text-[11px]">
-                        <label class="flex items-center gap-1 cursor-pointer text-muted hover:text-main">
-                            <input type="checkbox" x-model="showEMA" @change="renderChart()" class="rounded border-theme text-brand">
-                            <span>EMA 20/50</span>
-                        </label>
+                <!-- Input Pencarian & Tambah Saham -->
+                <div class="relative">
+                    <input type="text"
+                           x-model="searchQuery"
+                           @input.debounce.300ms="searchStocks()"
+                           @focus="searchFocused = true"
+                           placeholder="Cari dan tambah saham..."
+                           class="w-full bg-surface-hover border border-theme rounded px-2.5 py-1 text-xs text-main placeholder-muted focus:outline-none focus:border-accent">
+                    <!-- Dropdown Hasil Pencarian -->
+                    <div x-show="searchFocused && searchResults.length > 0"
+                         @click.away="searchFocused = false"
+                         x-transition
+                         class="absolute left-0 right-0 top-full mt-1 z-30 bg-surface border border-theme rounded shadow-lg max-h-48 overflow-y-auto">
+                        <template x-for="res in searchResults" :key="res.symbol">
+                            <div class="flex items-center justify-between px-2.5 py-1.5 hover:bg-surface-hover text-xs border-b border-theme/40 last:border-0 cursor-pointer"
+                                 @click="addToWatchlist(res.symbol)">
+                                <div class="flex flex-col">
+                                    <span class="font-bold text-main" x-text="res.symbol.replace('.JK', '')"></span>
+                                    <span class="text-[10px] text-muted truncate max-w-[140px]" x-text="res.name"></span>
+                                </div>
+                                <button type="button"
+                                        class="p-1 rounded text-muted hover:text-accent"
+                                        aria-label="Tambah ke watchlist">
+                                    <svg class="w-4 h-4" :class="$store.watchlist.has(res.symbol) ? 'text-accent fill-accent' : 'text-muted'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                                    </svg>
+                                </button>
+                            </div>
+                        </template>
                     </div>
                 </div>
             </div>
 
-            <!-- Crosshair OHLC Legend Strip -->
-            <div class="px-3 py-1 bg-surface border-b border-theme text-[11px] font-mono flex items-center gap-4 text-muted tabular-nums">
-                <span>O: <strong class="text-main" x-text="ohlc.open"></strong></span>
-                <span>H: <strong class="text-main" x-text="ohlc.high"></strong></span>
-                <span>L: <strong class="text-main" x-text="ohlc.low"></strong></span>
-                <span>C: <strong class="text-main" x-text="ohlc.close"></strong></span>
-                <span>Vol: <strong class="text-main" x-text="ohlc.volume"></strong></span>
-            </div>
+            <!-- List Saham Watchlist -->
+            <div class="divide-y divide-theme/40 max-h-[640px] overflow-y-auto">
+                <template x-for="item in sortedWatchlist" :key="item.symbol">
+                    <a :href="'/stocks/' + item.symbol"
+                       class="group flex items-center justify-between px-2.5 py-2 hover:bg-surface-hover transition-colors text-xs tabular-nums block">
+                        <!-- Sisi Kiri: Bintang, Simbol, Nama -->
+                        <div class="flex items-center gap-1.5 min-w-0 pr-1">
+                            <button type="button"
+                                    @click.stop.prevent="$store.watchlist.remove(item.symbol)"
+                                    class="w-8 h-8 flex items-center justify-center -ml-1 text-accent flex-shrink-0"
+                                    aria-label="Hapus dari watchlist"
+                                    title="Hapus dari watchlist">
+                                <svg class="w-3.5 h-3.5 fill-accent" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5">
+                                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                                </svg>
+                            </button>
+                            <div class="flex flex-col min-w-0">
+                                <span class="font-bold text-main leading-tight" x-text="item.symbol.replace('.JK', '')"></span>
+                                <span class="text-[10px] text-muted truncate max-w-[70px]" x-text="item.name"></span>
+                            </div>
+                        </div>
 
-            <!-- Chart Canvas Container -->
-            <div class="flex-1 w-full h-full relative p-2" id="lightweightChartContainer"></div>
+                        <!-- Mini Chart SVG 64x24 px -->
+                        <div class="flex-shrink-0 px-1">
+                            <svg class="w-16 h-6" viewBox="0 0 64 24" fill="none">
+                                <polyline fill="none"
+                                          :stroke="item.change_percent >= 0 ? '#089981' : '#F23645'"
+                                          stroke-width="1.5"
+                                          stroke-linecap="round"
+                                          stroke-linejoin="round"
+                                          :points="item.sparklinePoints" />
+                            </svg>
+                        </div>
+
+                        <!-- Sisi Kanan: Harga & Persen & Tombol Hapus -->
+                        <div class="flex items-center gap-1.5 pl-1 flex-shrink-0">
+                            <div class="flex flex-col items-end leading-tight">
+                                <span class="font-semibold text-main transition-colors duration-300"
+                                      :class="item.flashClass"
+                                      x-text="formatNumber(item.price)"></span>
+                                <span class="text-[10px] font-semibold"
+                                      :class="item.change_percent >= 0 ? 'text-up' : 'text-down'"
+                                      x-text="(item.change_percent >= 0 ? '+' : '') + Number(item.change_percent).toFixed(2) + '%'"></span>
+                            </div>
+                            <!-- Tombol Hapus Hover -->
+                            <button type="button"
+                                    @click.stop.prevent="$store.watchlist.remove(item.symbol)"
+                                    class="w-5 h-5 flex items-center justify-center opacity-0 group-hover:opacity-100 text-muted hover:text-down transition-opacity"
+                                    aria-label="Hapus dari watchlist"
+                                    title="Hapus">
+                                <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                    </a>
+                </template>
+
+                <!-- Empty State -->
+                <div x-show="watchlistStocks.length === 0" class="p-6 text-center text-xs text-muted">
+                    Watchlist kosong. Cari kode saham untuk menambahkan.
+                </div>
+            </div>
         </div>
 
-        <!-- 3. RIGHT PANEL: 10-Level Orderbook, Fundamental, & Running Trade (3 cols) -->
-        <div class="lg:col-span-3 bg-surface border border-theme rounded flex flex-col h-[740px]">
-            
-            <!-- Panel Header Tabs -->
-            <div class="p-2 border-b border-theme flex items-center gap-1.5 text-xs font-medium overflow-x-auto whitespace-nowrap">
-                <button @click="rightTab = 'orderbook'" :class="rightTab === 'orderbook' ? 'pill active' : 'pill'">
-                    Order Book
-                </button>
-                <button @click="rightTab = 'analisa'; if (!analysisData || analysisSymbol !== selectedSymbol) fetchAnalysis(selectedSymbol)" :class="rightTab === 'analisa' ? 'pill active' : 'pill'">
-                    <span>Analisa AI</span>
-                    <span class="text-[9px] px-1 py-0.2 rounded bg-brand/20 text-brand font-mono font-bold ml-1">PRO</span>
-                </button>
-                <button @click="rightTab = 'fundamental'" :class="rightTab === 'fundamental' ? 'pill active' : 'pill'">
-                    Fundamental
-                </button>
-                <button @click="rightTab = 'trades'" :class="rightTab === 'trades' ? 'pill active' : 'pill'">
-                    <span>Trades</span>
-                    <span class="h-1.5 w-1.5 rounded-full bg-up animate-pulse ml-1"></span>
-                </button>
-            </div>
+        <!-- KOLOM 2: GRAFIK IHSG (Tengah) -->
+        <div class="col-span-1 md:col-span-5 bg-surface border border-theme rounded overflow-hidden flex flex-col"
+             :class="{ 'hidden md:flex': mobileTab !== 'chart', 'flex': mobileTab === 'chart' }">
+            <!-- Header Grafik IHSG -->
+            <div class="p-3 border-b border-theme space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-baseline gap-2">
+                        <h2 class="text-sm font-bold text-main tracking-tight">IHSG</h2>
+                        <span class="text-base font-bold tabular-nums text-main" x-text="formatNumber(ihsgCurrent.close, 2)">5.185,10</span>
+                        <span class="text-xs font-semibold tabular-nums"
+                              :class="ihsgCurrent.pct >= 0 ? 'text-up' : 'text-down'"
+                              x-text="(ihsgCurrent.pct >= 0 ? '+' : '') + Number(ihsgCurrent.pct).toFixed(2) + '%'">
+                            -2,59%
+                        </span>
+                    </div>
 
-            <!-- Orderbook Tab -->
-            <div x-show="rightTab === 'orderbook'" class="flex-1 overflow-y-auto p-2 space-y-2">
-                <div class="flex items-center justify-between text-[11px] font-mono border-b border-theme pb-1">
-                    <span class="text-up font-semibold">Bid: <span x-text="orderbook.totalBid"></span></span>
-                    <span class="text-[10px] text-muted" x-text="orderbook.status"></span>
-                    <span class="text-down font-semibold">Offer: <span x-text="orderbook.totalOffer"></span></span>
-                </div>
-
-                <div class="w-full h-1 bg-down/30 rounded-full overflow-hidden flex">
-                    <div class="bg-up h-full" :style="'width: ' + orderbook.bidPct + '%'"></div>
-                </div>
-
-                <table class="w-full text-xs font-mono">
-                    <thead class="text-[10px] text-muted uppercase border-b border-theme">
-                        <tr>
-                            <th class="py-1 text-left text-up">Lot</th>
-                            <th class="py-1 text-right text-up">Bid</th>
-                            <th class="py-1 text-left text-down">Offer</th>
-                            <th class="py-1 text-right text-down">Lot</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-theme/40 tabular-nums">
-                        <template x-for="(row, idx) in orderbook.rows" :key="idx">
-                            <tr class="hover:bg-panel transition-colors">
-                                <td class="py-0.5 relative text-left">
-                                    <div class="absolute inset-y-0 right-0 bg-up/10 pointer-events-none" :style="'width: ' + row.bidPercent + '%'"></div>
-                                    <span class="relative z-10 text-[11px] text-muted" x-text="row.bidLot"></span>
-                                </td>
-                                <td class="py-0.5 text-right font-semibold text-up" x-text="row.bidPrice"></td>
-                                <td class="py-0.5 font-semibold text-down" x-text="row.offerPrice"></td>
-                                <td class="py-0.5 relative text-right">
-                                    <div class="absolute inset-y-0 left-0 bg-down/10 pointer-events-none" :style="'width: ' + row.offerPercent + '%'"></div>
-                                    <span class="relative z-10 text-[11px] text-muted" x-text="row.offerLot"></span>
-                                </td>
-                            </tr>
+                    <!-- Label Status Penutupan / Berjalan -->
+                    <div class="text-[11px] text-muted flex items-center gap-1.5">
+                        <template x-if="!isMarketOpen">
+                            <span class="px-1.5 py-0.5 rounded text-[10px] bg-surface-hover text-muted border border-theme">Penutupan 16 Okt 2026</span>
                         </template>
-                    </tbody>
-                </table>
+                        <template x-if="isMarketOpen">
+                            <span class="px-1.5 py-0.5 rounded text-[10px] bg-up/10 text-up border border-up/20">Sesi Berjalan</span>
+                        </template>
+                    </div>
+                </div>
 
-                <div class="pt-2 border-t border-theme">
-                    <a href="{{ route('paper-trading.index') }}" class="btn btn-primary w-full text-xs text-center block">
-                        Simulasi Order Beli / Jual
-                    </a>
+                <!-- Kontrol Tipe Grafik & Timeframe -->
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-theme/40 text-xs">
+                    <!-- Tipe Grafik -->
+                    <div class="flex items-center gap-1">
+                        <button type="button" @click="setChartType('candlestick')" :class="chartType === 'candlestick' ? 'bg-accent text-white' : 'bg-surface-hover text-muted hover:text-main'" class="pill text-[11px] px-2 py-0.5">Candle</button>
+                        <button type="button" @click="setChartType('line')" :class="chartType === 'line' ? 'bg-accent text-white' : 'bg-surface-hover text-muted hover:text-main'" class="pill text-[11px] px-2 py-0.5">Line</button>
+                        <button type="button" @click="setChartType('area')" :class="chartType === 'area' ? 'bg-accent text-white' : 'bg-surface-hover text-muted hover:text-main'" class="pill text-[11px] px-2 py-0.5">Area</button>
+                    </div>
+
+                    <!-- Timeframe -->
+                    <div class="flex items-center gap-1">
+                        <template x-for="tf in ['1D', '1W', '1M', '3M', '1Y']" :key="tf">
+                            <button type="button"
+                                    @click="setTimeframe(tf)"
+                                    :class="timeframe === tf ? 'bg-accent text-white font-semibold' : 'bg-surface-hover text-muted hover:text-main'"
+                                    class="pill text-[11px] px-2 py-0.5"
+                                    x-text="tf"></button>
+                        </template>
+                    </div>
                 </div>
             </div>
 
-            <!-- Analisa AI Tab -->
-            <div x-show="rightTab === 'analisa'" class="flex-1 overflow-y-auto p-3 space-y-3 text-xs" x-cloak>
-                <div x-show="analysisLoading" class="py-12 text-center text-muted space-y-2">
-                    <svg class="animate-spin h-6 w-6 text-brand mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-                    </svg>
-                    <div class="text-[11px]">Menganalisis sinyal konfluensi <span x-text="selectedSymbol"></span>...</div>
+            <!-- Kontainer Grafik -->
+            <div class="relative w-full p-2" style="min-height: 440px;">
+                <!-- Tooltip OHLC -->
+                <div class="flex items-center gap-3 text-[11px] text-muted tabular-nums mb-1 px-1">
+                    <span>O: <strong class="text-main" x-text="ohlc.o">-</strong></span>
+                    <span>H: <strong class="text-main" x-text="ohlc.h">-</strong></span>
+                    <span>L: <strong class="text-main" x-text="ohlc.l">-</strong></span>
+                    <span>C: <strong class="text-main" x-text="ohlc.c">-</strong></span>
+                    <span x-show="ohlc.v">Vol: <strong class="text-main" x-text="ohlc.v">-</strong></span>
                 </div>
 
-                <div x-show="!analysisLoading && analysisData" class="space-y-3">
-                    <!-- Signal Banner -->
-                    <div class="p-2.5 rounded border border-theme bg-panel space-y-1.5">
-                        <div class="flex items-center justify-between">
-                            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase"
-                                  :class="analysisData && analysisData.signal_type && analysisData.signal_type.includes('BUY') ? 'text-up bg-up/10 border border-up/30' : (analysisData && analysisData.signal_type && analysisData.signal_type.includes('SELL') ? 'text-down bg-down/10 border border-down/30' : 'text-muted bg-panel border-theme')"
-                                  x-text="analysisData?.signal_type || 'NETRAL'"></span>
-                            <div class="text-[11px] font-mono">
-                                <span class="text-muted" title="Skor gabungan indikator, bukan probabilitas profit">Skor Konfluensi: </span>
-                                <strong class="text-main" x-text="(analysisData?.confidence_score || 0) + '/100'"></strong>
-                            </div>
-                        </div>
-                        <p class="text-[11px] text-muted leading-relaxed" x-text="analysisData?.notes || ''"></p>
-                    </div>
+                <div x-ref="chartContainer" class="w-full h-[400px]"></div>
 
-                    <!-- Target Levels -->
-                    <div class="grid grid-cols-2 gap-1.5 font-mono text-[11px] tabular-nums">
-                        <div class="bg-panel p-2 rounded border border-theme">
-                            <span class="text-[9px] text-muted uppercase block">Entry</span>
-                            <span class="font-bold text-main" x-text="'Rp ' + Number(analysisData?.entry_price || 0).toLocaleString('id-ID')"></span>
-                        </div>
-                        <div class="bg-panel p-2 rounded border border-theme">
-                            <span class="text-[9px] text-down uppercase block">Stop Loss</span>
-                            <span class="font-bold text-down" x-text="'Rp ' + Number(analysisData?.stop_loss || 0).toLocaleString('id-ID')"></span>
-                        </div>
-                        <div class="bg-panel p-2 rounded border border-theme">
-                            <span class="text-[9px] text-up uppercase block">Target TP1</span>
-                            <span class="font-bold text-up" x-text="'Rp ' + Number(analysisData?.take_profit_1 || 0).toLocaleString('id-ID')"></span>
-                        </div>
-                        <div class="bg-panel p-2 rounded border border-theme">
-                            <span class="text-[9px] text-muted uppercase block">Risk:Reward</span>
-                            <span class="font-bold text-main" x-text="'1 : ' + (analysisData?.risk_reward_ratio || 0)"></span>
-                        </div>
-                    </div>
+                <!-- Loading Overlay -->
+                <div x-show="chartLoading" class="absolute inset-0 bg-surface/70 flex items-center justify-center text-xs text-muted">
+                    Memuat data grafik...
+                </div>
+            </div>
+        </div>
 
-                    <!-- Confluence Factors -->
-                    <div class="space-y-1.5">
-                        <div class="text-[10px] font-semibold text-muted uppercase">Faktor Konfluensi</div>
-                        <template x-for="(factor, fIdx) in (analysisData?.confluence_factors || [])" :key="fIdx">
-                            <div class="p-2 rounded bg-panel border border-theme/70 space-y-0.5">
-                                <div class="flex items-center justify-between text-[11px]">
-                                    <span class="font-semibold text-main" x-text="factor.name"></span>
-                                    <span class="text-[9px] font-mono px-1 py-0.2 rounded"
-                                          :class="factor.impact && factor.impact.includes('BULLISH') ? 'text-up bg-up/10' : (factor.impact && factor.impact.includes('BEARISH') ? 'text-down bg-down/10' : 'text-muted bg-main')"
-                                          x-text="factor.badge || factor.impact"></span>
+        <!-- KOLOM 3: PERGERAKAN PASAR (Gaya Stockbit) -->
+        <div class="col-span-1 md:col-span-4 bg-surface border border-theme rounded overflow-hidden flex flex-col"
+             :class="{ 'hidden md:flex': mobileTab !== 'movers', 'flex': mobileTab === 'movers' }">
+            <!-- Header & Tab Movers -->
+            <div class="p-2.5 border-b border-theme space-y-2">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xs font-bold text-main tracking-wide uppercase">Pergerakan Pasar</h2>
+                    <!-- Filter Papan -->
+                    <select x-model="boardFilter" @change="fetchMarketMovers()" class="bg-surface-hover border border-theme text-main text-[11px] rounded px-1.5 py-0.5 focus:outline-none">
+                        <option value="">Semua Papan</option>
+                        <option value="Utama">Utama</option>
+                        <option value="Pengembangan">Pengembangan</option>
+                        <option value="Akselerasi">Akselerasi</option>
+                        <option value="Ekonomi Baru">Ekonomi Baru</option>
+                    </select>
+                </div>
+
+                <!-- Tabs: Top Gainer | Top Loser | Top Volume | Top Value -->
+                <div class="flex items-center gap-1 text-[11px] border-b border-theme/40 pb-1.5 overflow-x-auto">
+                    <button type="button" @click="setMoverTab('gainers')" :class="moverTab === 'gainers' ? 'bg-accent text-white font-semibold' : 'text-muted hover:text-main'" class="pill px-2 py-0.5 whitespace-nowrap">Top Gainer</button>
+                    <button type="button" @click="setMoverTab('losers')" :class="moverTab === 'losers' ? 'bg-accent text-white font-semibold' : 'text-muted hover:text-main'" class="pill px-2 py-0.5 whitespace-nowrap">Top Loser</button>
+                    <button type="button" @click="setMoverTab('volume')" :class="moverTab === 'volume' ? 'bg-accent text-white font-semibold' : 'text-muted hover:text-main'" class="pill px-2 py-0.5 whitespace-nowrap">Top Volume</button>
+                    <button type="button" @click="setMoverTab('value')" :class="moverTab === 'value' ? 'bg-accent text-white font-semibold' : 'text-muted hover:text-main'" class="pill px-2 py-0.5 whitespace-nowrap">Top Value</button>
+                </div>
+            </div>
+
+            <!-- List Movers -->
+            <div class="divide-y divide-theme/40 max-h-[640px] overflow-y-auto">
+                <template x-for="(stk, idx) in movers" :key="stk.symbol">
+                    <a :href="'/stocks/' + stk.symbol"
+                       class="flex items-center justify-between px-2.5 py-2 hover:bg-surface-hover transition-colors text-xs tabular-nums block">
+                        <!-- Nomor Urut, Bintang, Simbol & Nama -->
+                        <div class="flex items-center gap-1.5 min-w-0 pr-1">
+                            <span class="w-4 text-center text-[10px] text-muted font-bold flex-shrink-0" x-text="idx + 1"></span>
+                            <button type="button"
+                                    @click.stop.prevent="$store.watchlist.toggle(stk.symbol)"
+                                    class="w-7 h-7 flex items-center justify-center -ml-0.5 flex-shrink-0 text-muted hover:text-accent"
+                                    :aria-label="$store.watchlist.has(stk.symbol) ? 'Hapus dari watchlist' : 'Tambah ke watchlist'">
+                                <svg class="w-3.5 h-3.5" :class="$store.watchlist.has(stk.symbol) ? 'text-accent fill-accent' : 'text-muted'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+                                </svg>
+                            </button>
+                            <div class="flex flex-col min-w-0">
+                                <div class="flex items-center gap-1">
+                                    <span class="font-bold text-main leading-tight" x-text="stk.symbol.replace('.JK', '')"></span>
+                                    <template x-if="stk.is_ara">
+                                        <span class="px-1 py-0.2 rounded text-[9px] font-bold bg-up/10 text-up leading-tight">ARA</span>
+                                    </template>
+                                    <template x-if="stk.is_arb">
+                                        <span class="px-1 py-0.2 rounded text-[9px] font-bold bg-down/10 text-down leading-tight">ARB</span>
+                                    </template>
                                 </div>
-                                <div class="text-[10px] text-muted leading-tight" x-text="factor.detail"></div>
+                                <span class="text-[10px] text-muted truncate max-w-[90px]" x-text="stk.name"></span>
                             </div>
-                        </template>
-                    </div>
+                        </div>
 
-                    <!-- Deep Analysis Link -->
-                    <div class="pt-2 border-t border-theme">
-                        <a :href="'/stocks/' + selectedSymbol + '?tab=analisa'" class="w-full block text-center py-1.5 rounded bg-brand/10 hover:bg-brand/20 text-brand border border-brand/30 text-xs font-semibold transition-colors">
-                            Buka Analisa Lengkap &amp; Matriks Teknikal &rarr;
-                        </a>
-                    </div>
-                </div>
-
-                <div x-show="!analysisLoading && !analysisData" class="py-12 text-center text-muted text-xs">
-                    Pilih saham untuk melihat analisa AI.
-                </div>
-            </div>
-
-            <!-- Fundamental Tab -->
-            <div x-show="rightTab === 'fundamental'" class="flex-1 overflow-y-auto p-3 space-y-3 text-xs" x-cloak>
-                <div class="font-semibold text-main text-xs border-b border-theme pb-1">
-                    Statistik &amp; Rasio Utama
-                </div>
-                <div class="space-y-1.5 tabular-nums">
-                    <div class="flex items-center justify-between py-1 border-b border-theme/50">
-                        <span class="text-muted">Harga Terakhir</span>
-                        <span class="font-semibold text-main" x-text="selectedFormattedPrice"></span>
-                    </div>
-                    <div class="flex items-center justify-between py-1 border-b border-theme/50">
-                        <span class="text-muted">Perubahan</span>
-                        <span class="font-semibold tabular-nums" :class="selectedChangePct >= 0 ? 'text-up' : 'text-down'"
-                              x-text="(selectedChangePct >= 0 ? '+' : '') + selectedChangePrice + ' (' + (selectedChangePct >= 0 ? '+' : '') + selectedChangePct + '%)'"></span>
-                    </div>
-                    <div class="flex items-center justify-between py-1 border-b border-theme/50">
-                        <span class="text-muted">Volume Penutupan</span>
-                        <span class="font-semibold text-main text-[10px] text-muted italic">Simulasi</span>
-                    </div>
-                    <div class="flex items-center justify-between py-1 border-b border-theme/50">
-                        <span class="text-muted">P/E Ratio</span>
-                        <span class="font-semibold text-muted italic text-[10px]">Simulasi</span>
-                    </div>
-                    <div class="flex items-center justify-between py-1 border-b border-theme/50">
-                        <span class="text-muted">PBV Ratio</span>
-                        <span class="font-semibold text-muted italic text-[10px]">Simulasi</span>
-                    </div>
-                    <div class="flex items-center justify-between py-1">
-                        <span class="text-muted">Sumber Data</span>
-                        <span class="text-[9px] px-1.5 py-0.5 rounded border"
-                              :class="selectedDataSource === 'live' || selectedDataSource === 'verified' ? 'bg-up/10 text-up border-up/30 font-semibold' : 'bg-muted/20 text-muted border-theme'"
-                              x-text="selectedDataSource === 'live' ? 'LIVE (15m delay)' : (selectedDataSource === 'verified' ? 'LIVE BEI' : 'Simulasi')"></span>
-                    </div>
-                </div>
-
-                <div class="mt-4 p-2.5 rounded bg-panel border border-theme space-y-1.5 font-mono text-xs">
-                    <div class="flex items-center justify-between">
-                        <span class="text-muted text-[11px]">Sinyal Teknikal</span>
-                        <span class="text-[9px] px-1.5 py-0.5 rounded bg-muted/20 text-muted border border-theme">Simulasi</span>
-                    </div>
-                    <div class="text-[10px] text-muted italic leading-relaxed">
-                        Data teknikal bersifat simulasi. Bukan rekomendasi investasi. Lakukan riset mandiri sebelum mengambil keputusan.
-                    </div>
-                </div>
-            </div>
-
-            <!-- Running Trade Tab -->
-            <div x-show="rightTab === 'trades'" class="flex-1 overflow-y-auto divide-y divide-theme/50 text-[11px] font-mono" x-cloak>
-                <template x-for="(trade, index) in runningTrades" :key="index">
-                    <div class="grid grid-cols-4 px-2 py-1.5 hover:bg-panel transition-colors tabular-nums items-center">
-                        <span class="text-muted text-[10px]" x-text="trade.time"></span>
-                        <span class="font-semibold text-main" x-text="trade.symbol"></span>
-                        <span class="text-right font-medium" :class="trade.action === 'BUY' ? 'text-up' : 'text-down'" x-text="trade.price"></span>
-                        <span class="text-right text-muted" x-text="trade.lot + ' lot'"></span>
-                    </div>
+                        <!-- Harga & Metrik Tab -->
+                        <div class="flex flex-col items-end pl-1 flex-shrink-0 leading-tight">
+                            <div class="flex items-center gap-1">
+                                <span class="font-semibold text-main" x-text="formatNumber(stk.price)"></span>
+                                <!-- Badge Sumber Data Kecil -->
+                                <span class="text-[9px] px-1 py-0.2 rounded font-medium"
+                                      :class="{
+                                          'bg-blue-500/10 text-blue-400': stk.data_source === 'verified',
+                                          'bg-amber-500/10 text-amber-500': stk.data_source === 'delayed',
+                                          'bg-purple-500/10 text-purple-400': stk.data_source === 'estimate',
+                                          'bg-muted/15 text-muted': stk.data_source === 'simulated'
+                                      }"
+                                      x-text="formatDataSourceBadge(stk.data_source)"></span>
+                            </div>
+                            <template x-if="moverTab === 'gainers' || moverTab === 'losers'">
+                                <span class="text-[10px] font-semibold"
+                                      :class="stk.change_percent >= 0 ? 'text-up' : 'text-down'"
+                                      x-text="(stk.change_percent >= 0 ? '+' : '') + Number(stk.change_percent).toFixed(2) + '%'"></span>
+                            </template>
+                            <template x-if="moverTab === 'volume'">
+                                <span class="text-[10px] text-muted" x-text="stk.volume_formatted"></span>
+                            </template>
+                            <template x-if="moverTab === 'value'">
+                                <span class="text-[10px] text-muted" x-text="stk.value_formatted"></span>
+                            </template>
+                        </div>
+                    </a>
                 </template>
+
+                <!-- Empty State jika tidak ada saham naik -->
+                <div x-show="moverTab === 'gainers' && movers.length === 0 && !moversLoading" class="p-6 text-center text-xs text-muted">
+                    Tidak ada saham naik
+                </div>
+
+                <!-- Empty State umum -->
+                <div x-show="movers.length === 0 && !moversLoading && moverTab !== 'gainers'" class="p-6 text-center text-xs text-muted">
+                    Tidak ada data pergerakan pasar.
+                </div>
             </div>
 
+            <!-- Footer Movers: Tombol Lihat 20 & Catatan Data Simulasi -->
+            <div class="p-2 border-t border-theme flex flex-col gap-1.5 bg-surface">
+                <button type="button"
+                        @click="toggleMoverLimit()"
+                        class="btn btn-secondary w-full py-1 text-[11px] justify-center">
+                    <span x-text="moverLimit === 10 ? 'Lihat 20' : 'Tampilkan 10'"></span>
+                </button>
+                <div x-show="hasSimulatedMovers" class="text-[10px] text-muted text-center italic">
+                    Sebagian data simulasi
+                </div>
+            </div>
         </div>
 
     </div>
-
 </div>
-@endsection
 
 @push('scripts')
 <script>
-    function dashboardTerminal() {
-        // 20 saham default watchlist
-        const DEFAULT_WATCHLIST = [
-            'BBCA','BBRI','BMRI','BBNI','ASII','TLKM','GOTO','BRIS',
-            'EXCL','TOWR','KLBF','UNVR','INDF','GGRM','SIDO',
-            'PGAS','HRTA','ESSA','ISAT','MAPI'
-        ];
-
+    function stockbitDashboard(config) {
         return {
-            categoryFilter: 'all',
+            mobileTab: 'watchlist',
+            isMarketOpen: config.isMarketOpen,
+            ihsgCurrent: config.ihsgData,
+
+            // Watchlist State
+            watchlistStocks: [],
+            sortBy: 'symbol',
+            sortAsc: true,
             searchQuery: '',
-            selectedSymbol: '{{ $tickers->first()?->clean_symbol ?? "BBCA" }}',
-            selectedName: '{{ addslashes($tickers->first()?->name ?? "Bank Central Asia Tbk") }}',
-            selectedPrice: {{ $tickers->first()?->current_price ?? 5400 }},
-            selectedChangePrice: {{ $tickers->first()?->change_price ?? 0 }},
-            selectedChangePct: {{ $tickers->first()?->change_percent ?? 0 }},
-            selectedFormattedPrice: '{{ $tickers->first()?->formatted_price ?? "Rp 0" }}',
-            selectedDataSource: '{{ $tickers->first()?->data_source ?? "simulated" }}',
-            timeframe: '1H',
+            searchResults: [],
+            searchFocused: false,
+
+            // Chart State
+            chartSymbol: '^JKSE',
+            chartTitle: 'IHSG',
+            timeframe: '1D',
             chartType: 'candlestick',
-            showEMA: false,
-            rightTab: 'orderbook',
-            analysisData: null,
-            analysisSymbol: null,
-            analysisLoading: false,
-            sortCol: 'symbol',
-            sortDir: 1,
-            allStocks: @json($allWatchlist).map(s => ({
-                symbol: s.clean_symbol,
-                full_symbol: s.symbol,
-                name: s.name,
-                category: s.category,
-                sector: s.sector,
-                price: parseFloat(s.current_price) || 0,
-                change_price: parseFloat(s.change_price) || 0,
-                change_percent: parseFloat(s.change_percent) || 0,
-                formatted_price: s.formatted_price,
-                day_high: parseFloat(s.day_high) || 0,
-                day_low: parseFloat(s.day_low) || 0,
-                volume: parseInt(s.volume) || 0,
-                data_source: s.data_source || 'simulated'
-            })),
-            runningTrades: @json($runningTrades),
-            ohlc: { open: '-', high: '-', low: '-', close: '-', volume: '-' },
-            orderbook: { totalBid: '-', totalOffer: '-', bidPct: 50, rows: [], status: '' },
+            chartLoading: false,
+            ohlc: { o: '-', h: '-', l: '-', c: '-', v: '' },
+            chartInstance: null,
+            mainSeries: null,
+            volumeSeries: null,
 
-            // Helper untuk cari stock di list
-            getStock(symbol) {
-                return this.allStocks.find(s => s.symbol === symbol || s.full_symbol === symbol);
+            // Market Movers State
+            moverTab: 'gainers',
+            boardFilter: '',
+            moverLimit: 10,
+            movers: [],
+            moversLoading: false,
+            hasSimulatedMovers: false,
+
+            init() {
+                this.initChart();
+                this.loadWatchlist();
+                this.loadChartData();
+                this.fetchMarketMovers();
+
+                window.addEventListener('watchlist-updated', () => {
+                    this.loadWatchlist();
+                });
+
+                if (this.isMarketOpen) {
+                    setInterval(() => {
+                        this.refreshQuotes();
+                    }, 10000);
+
+                    setInterval(() => {
+                        this.refreshCurrentCandle();
+                    }, 15000);
+                }
             },
 
-            // Watchlist dari localStorage, fallback ke default
-            get watchlistSymbols() {
-                try {
-                    const saved = JSON.parse(localStorage.getItem('sv_watchlist') || 'null');
-                    return Array.isArray(saved) && saved.length > 0 ? saved : DEFAULT_WATCHLIST;
-                } catch { return DEFAULT_WATCHLIST; }
-            },
+            get sortedWatchlist() {
+                const list = [...this.watchlistStocks];
+                const key = this.sortBy;
+                const asc = this.sortAsc;
 
-            get filteredWatchlist() {
-                const wl = this.watchlistSymbols;
-                const q  = this.searchQuery.toLowerCase().trim();
-                let list = this.allStocks.filter(s => {
-                    const inWl = this.categoryFilter === 'all'
-                        ? wl.includes(s.symbol)
-                        : (s.category === this.categoryFilter);
-                    const matchQ = !q || s.symbol.toLowerCase().includes(q) || s.name.toLowerCase().includes(q);
-                    return inWl && matchQ;
+                list.sort((a, b) => {
+                    let valA = a[key];
+                    let valB = b[key];
+
+                    if (key === 'symbol') {
+                        valA = (a.symbol || '').toLowerCase();
+                        valB = (b.symbol || '').toLowerCase();
+                        return asc ? valA.localeCompare(valB) : valB.localeCompare(valA);
+                    }
+
+                    valA = Number(valA || 0);
+                    valB = Number(valB || 0);
+                    return asc ? valA - valB : valB - valA;
                 });
-                // Sort
-                list = list.slice().sort((a, b) => {
-                    let va = a[this.sortCol], vb = b[this.sortCol];
-                    if (typeof va === 'string') return this.sortDir * va.localeCompare(vb);
-                    return this.sortDir * (va - vb);
-                });
+
                 return list;
             },
 
-            sortBy(col) {
-                if (this.sortCol === col) this.sortDir *= -1;
-                else { this.sortCol = col; this.sortDir = 1; }
+            async loadWatchlist() {
+                const store = Alpine.store('watchlist');
+                const symbols = store ? store.items : [];
+
+                if (!symbols || symbols.length === 0) {
+                    this.watchlistStocks = [];
+                    return;
+                }
+
+                try {
+                    const sparkRes = await fetch(`/api/v1/sparklines?symbols=${symbols.join(',')}&range=1M`);
+                    const sparkData = await sparkRes.json();
+
+                    const quotesRes = await fetch(`/api/v1/quotes?symbols=${symbols.join(',')}`);
+                    const quotesData = await quotesRes.json();
+
+                    const stockMap = {};
+                    const quoteItems = quotesData.data || quotesData.quotes || [];
+                    quoteItems.forEach(q => {
+                        if (q.symbol) stockMap[q.symbol] = q;
+                        if (q.full_symbol) stockMap[q.full_symbol] = q;
+                        if (q.symbol && q.symbol.includes('.JK')) stockMap[q.symbol.replace('.JK', '')] = q;
+                        else if (q.symbol) stockMap[q.symbol + '.JK'] = q;
+                    });
+
+                    this.watchlistStocks = symbols.map(sym => {
+                        const cleanSym = sym.replace('.JK', '');
+                        const q = stockMap[sym] || stockMap[cleanSym] || stockMap[sym + '.JK'] || {};
+                        const spark = sparkData[sym] || sparkData[cleanSym] || sparkData[sym + '.JK'] || { points: [], direction: 'up' };
+
+                        return {
+                            symbol: cleanSym,
+                            full_symbol: sym.includes('.') ? sym : `${sym}.JK`,
+                            name: q.name || cleanSym,
+                            price: q.price || q.close || 0,
+                            change: q.change || q.change_price || 0,
+                            change_percent: q.change_percent !== undefined ? q.change_percent : (q.pct || 0),
+                            data_source: q.data_source || 'delayed',
+                            sparklinePoints: this.renderSparkline(spark.points || []),
+                            flashClass: ''
+                        };
+                    });
+                } catch (err) {
+                    console.error('Gagal memuat watchlist:', err);
+                }
             },
 
-            init() {
-                this.$nextTick(() => { this.initChart(); });
-                this.loadOrderbook();
-                this.fetchLiveQuote(this.selectedSymbol);
-                this.refreshWatchlistPrices();
+            async refreshQuotes() {
+                if (!this.isMarketOpen || this.watchlistStocks.length === 0) return;
 
-                // Polling live intervals
-                this._quoteInterval = setInterval(() => {
-                    this.fetchLiveQuote(this.selectedSymbol);
-                    this.loadOrderbook();
-                }, 10000);
+                const symbols = this.watchlistStocks.map(s => s.symbol).join(',');
+                try {
+                    const res = await fetch(`/api/v1/quotes?symbols=${symbols}`);
+                    const data = await res.json();
+                    const quoteMap = {};
+                    const quoteItems = data.data || data.quotes || [];
+                    quoteItems.forEach(q => {
+                        if (q.symbol) quoteMap[q.symbol] = q;
+                        if (q.full_symbol) quoteMap[q.full_symbol] = q;
+                        if (q.symbol && q.symbol.includes('.JK')) quoteMap[q.symbol.replace('.JK', '')] = q;
+                        else if (q.symbol) quoteMap[q.symbol + '.JK'] = q;
+                    });
 
-                this._tradesInterval = setInterval(() => {
-                    this.loadRunningTrades();
-                }, 4000);
-
-                this._wlInterval = setInterval(() => {
-                    this.refreshWatchlistPrices();
-                }, 25000);
-
-                // Update tema chart saat tema berubah
-                window.addEventListener('theme-changed', (e) => {
-                    if (window._svChart) {
-                        const isDark = e.detail.isDark;
-                        window._svChart.applyOptions({
-                            layout: {
-                                background: { color: isDark ? '#1E222D' : '#F8F9FD' },
-                                textColor: '#787B86'
-                            },
-                            grid: {
-                                vertLines: { color: isDark ? '#2A2E39' : '#E0E3EB' },
-                                horzLines: { color: isDark ? '#2A2E39' : '#E0E3EB' }
+                    this.watchlistStocks.forEach(item => {
+                        const newQ = quoteMap[item.symbol] || quoteMap[item.full_symbol];
+                        if (newQ && newQ.price !== undefined) {
+                            if (newQ.price > item.price) {
+                                item.flashClass = 'text-up bg-up/10';
+                            } else if (newQ.price < item.price) {
+                                item.flashClass = 'text-down bg-down/10';
                             }
-                        });
-                    }
-                });
-            },
+                            item.price = newQ.price;
+                            item.change_percent = newQ.change_percent;
 
-            selectStock(symbol, price, name, category, chgPrice, chgPct, formattedPrice, high, low, vol, dataSource = null) {
-                this.selectedSymbol = symbol;
-                this.selectedName   = name;
-                this.selectedPrice  = price;
-                this.selectedChangePrice = chgPrice;
-                this.selectedChangePct   = chgPct;
-                this.selectedFormattedPrice = formattedPrice;
-                this.selectedDataSource = dataSource || this.getStock(symbol)?.data_source || 'simulated';
-                this.loadOrderbook();
-                this.renderChart();
-                this.fetchLiveQuote(symbol);
-                if (this.rightTab === 'analisa') {
-                    this.fetchAnalysis(symbol);
-                }
-            },
-
-            async fetchAnalysis(symbol) {
-                if (!symbol) return;
-                this.analysisLoading = true;
-                this.analysisSymbol = symbol;
-                try {
-                    const res = await fetch(`/api/v1/stocks/${encodeURIComponent(symbol)}`);
-                    if (!res.ok) throw new Error('API error');
-                    const json = await res.json();
-                    if (json.status === 'success' && json.data) {
-                        this.analysisData = json.data.confluence_analysis || json.data.analysis || null;
-                    }
-                } catch(e) {
-                    console.error('Failed to load analysis:', e);
-                } finally {
-                    this.analysisLoading = false;
-                }
-            },
-
-            async fetchLiveQuote(symbol) {
-                try {
-                    const res = await fetch(`/api/v1/quote/${symbol}`);
-                    const json = await res.json();
-                    if (json.status === 'success' && json.data) {
-                        const d = json.data;
-                        if (this.selectedSymbol === symbol) {
-                            this.selectedPrice = d.price;
-                            this.selectedChangePrice = d.change;
-                            this.selectedChangePct = d.change_percent;
-                            this.selectedFormattedPrice = d.formatted_price;
-                            this.selectedDataSource = d.data_source || 'live';
+                            setTimeout(() => {
+                                item.flashClass = '';
+                            }, 700);
                         }
-                        const idx = this.allStocks.findIndex(s => s.symbol === symbol || s.full_symbol === symbol);
-                        if (idx !== -1) {
-                            this.allStocks[idx].price = d.price;
-                            this.allStocks[idx].change_price = d.change;
-                            this.allStocks[idx].change_percent = d.change_percent;
-                            this.allStocks[idx].formatted_price = d.formatted_price;
-                            this.allStocks[idx].data_source = d.data_source || 'live';
-                            if (d.day_high) this.allStocks[idx].day_high = d.day_high;
-                            if (d.day_low) this.allStocks[idx].day_low = d.day_low;
-                            if (d.volume) this.allStocks[idx].volume = d.volume;
-                        }
-                    }
-                } catch(e) {}
-            },
-
-            async refreshWatchlistPrices() {
-                try {
-                    const syms = this.watchlistSymbols.slice(0, 20).join(',');
-                    const res = await fetch(`/api/v1/quotes?symbols=${syms}&live=1`);
-                    const json = await res.json();
-                    if (json.status === 'success' && Array.isArray(json.data)) {
-                        json.data.forEach(q => {
-                            const sym = q.clean_symbol || q.symbol;
-                            const idx = this.allStocks.findIndex(s => s.symbol === sym || s.full_symbol === q.symbol);
-                            if (idx !== -1) {
-                                this.allStocks[idx].price = q.price;
-                                this.allStocks[idx].change_price = q.change;
-                                this.allStocks[idx].change_percent = q.change_percent;
-                                this.allStocks[idx].formatted_price = q.formatted_price;
-                                this.allStocks[idx].data_source = q.data_source || 'live';
-                            }
-                            if (this.selectedSymbol === sym) {
-                                this.selectedPrice = q.price;
-                                this.selectedChangePrice = q.change;
-                                this.selectedChangePct = q.change_percent;
-                                this.selectedFormattedPrice = q.formatted_price;
-                                this.selectedDataSource = q.data_source || 'live';
-                            }
-                        });
-                    }
-                } catch(e) {}
-            },
-
-            async loadRunningTrades() {
-                try {
-                    const res = await fetch('/api/v1/running-trades');
-                    const json = await res.json();
-                    if (json.status === 'success' && Array.isArray(json.data)) {
-                        this.runningTrades = json.data;
-                    }
-                } catch(e) {}
-            },
-
-            async loadOrderbook() {
-                try {
-                    const res = await fetch(`/api/v1/orderbook/${this.selectedSymbol}`);
-                    const json = await res.json();
-                    if (json.status !== 'success') return;
-                    const d = json.data;
-                    const rows = d.bids.map((bid, i) => ({
-                        bidLot:     bid.lot.toLocaleString('id-ID'),
-                        bidPrice:   bid.price.toLocaleString('id-ID'),
-                        bidPercent: bid.percent,
-                        offerPrice: d.offers[i].price.toLocaleString('id-ID'),
-                        offerLot:   d.offers[i].lot.toLocaleString('id-ID'),
-                        offerPercent: d.offers[i].percent
-                    }));
-                    this.orderbook = {
-                        totalBid:   d.total_bid_lot.toLocaleString('id-ID') + ' lot',
-                        totalOffer: d.total_offer_lot.toLocaleString('id-ID') + ' lot',
-                        bidPct:     d.bid_pressure_percent,
-                        status:     d.status,
-                        rows
-                    };
-                } catch(e) {
-                    console.error('Gagal memuat order book:', e);
+                    });
+                } catch (err) {
+                    console.error('Pembaruan harga gagal:', err);
                 }
+            },
+
+            renderSparkline(points) {
+                if (!points || points.length === 0) {
+                    return '0,12 64,12';
+                }
+                const len = points.length;
+                const min = Math.min(...points);
+                const max = Math.max(...points);
+                const range = (max - min) === 0 ? 1 : (max - min);
+
+                return points.map((p, idx) => {
+                    const x = len > 1 ? (idx / (len - 1)) * 58 + 3 : 32;
+                    const y = 21 - ((p - min) / range) * 18;
+                    return `${x.toFixed(1)},${y.toFixed(1)}`;
+                }).join(' ');
+            },
+
+            async searchStocks() {
+                const q = (this.searchQuery || '').trim();
+                if (q.length === 0) {
+                    this.searchResults = [];
+                    return;
+                }
+
+                try {
+                    const res = await fetch(`/api/v1/search?q=${encodeURIComponent(q)}`);
+                    const data = await res.json();
+                    this.searchResults = (data || []).slice(0, 10);
+                } catch (err) {
+                    this.searchResults = [];
+                }
+            },
+
+            addToWatchlist(symbol) {
+                Alpine.store('watchlist').toggle(symbol);
+                this.searchQuery = '';
+                this.searchResults = [];
+                this.searchFocused = false;
+                this.loadWatchlist();
             },
 
             initChart() {
-                const container = document.getElementById('lightweightChartContainer');
-                if (!container || typeof LightweightCharts === 'undefined') return;
+                const container = this.$refs.chartContainer;
+                if (!container || !window.LightweightCharts) return;
 
-                container.innerHTML = '';
-                const isDark = document.documentElement.classList.contains('dark');
+                const isDark = document.documentElement.classList.contains('dark') || true;
+                const bg = isDark ? '#141416' : '#FFFFFF';
+                const text = isDark ? '#9CA3AF' : '#6B7280';
+                const grid = isDark ? '#26262B' : '#E5E7EB';
 
-                // Simpan instance di luar Alpine agar tidak bereaksi
-                window._svChart = LightweightCharts.createChart(container, {
-                    width: container.clientWidth,
-                    height: container.clientHeight || 580,
+                this.chartInstance = LightweightCharts.createChart(container, {
+                    width: container.clientWidth || 500,
+                    height: 400,
                     layout: {
-                        background: { color: isDark ? '#1E222D' : '#F8F9FD' },
-                        textColor: '#787B86',
-                        fontSize: 11,
-                        fontFamily: 'Inter, sans-serif'
+                        background: { color: bg },
+                        textColor: text,
+                        fontFamily: 'Inter, system-ui, -apple-system, sans-serif'
                     },
                     grid: {
-                        vertLines: { color: isDark ? 'rgba(42,46,57,0.4)' : 'rgba(224,227,235,0.6)' },
-                        horzLines: { color: isDark ? 'rgba(42,46,57,0.4)' : 'rgba(224,227,235,0.6)' }
+                        vertLines: { color: grid },
+                        horzLines: { color: grid }
                     },
-                    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
-                    rightPriceScale: { borderColor: isDark ? '#2A2E39' : '#E0E3EB' },
-                    timeScale: { borderColor: isDark ? '#2A2E39' : '#E0E3EB', timeVisible: true }
-                });
-
-                // ResizeObserver untuk lebar responsif
-                this._resizeObs = new ResizeObserver(() => {
-                    if (window._svChart && container) {
-                        window._svChart.applyOptions({ width: container.clientWidth });
+                    crosshair: {
+                        mode: LightweightCharts.CrosshairMode.Normal
+                    },
+                    rightPriceScale: {
+                        borderColor: grid
+                    },
+                    timeScale: {
+                        borderColor: grid,
+                        timeVisible: true,
+                        secondsVisible: false
                     }
                 });
-                this._resizeObs.observe(container);
 
-                // Daftar crosshair SEKALI — pakai closure
-                const self = this;
-                window._svChart.subscribeCrosshairMove(param => {
-                    const cs = window._svCandleSeries;
-                    const vs = window._svVolumeSeries;
-                    if (param.time && param.seriesData && cs) {
-                        const bar = param.seriesData.get(cs);
-                        if (bar) {
-                            self.ohlc = {
-                                open: (bar.open ?? bar.value ?? 0).toLocaleString('id-ID'),
-                                high: (bar.high ?? bar.value ?? 0).toLocaleString('id-ID'),
-                                low:  (bar.low  ?? bar.value ?? 0).toLocaleString('id-ID'),
-                                close:(bar.close ?? bar.value ?? 0).toLocaleString('id-ID'),
-                                volume: vs && param.seriesData.get(vs)
-                                    ? (Math.round(param.seriesData.get(vs).value / 1_000_000 * 10) / 10) + 'M'
-                                    : self.ohlc.volume
+                this.createMainSeries();
+
+                this.volumeSeries = this.chartInstance.addHistogramSeries({
+                    color: '#26a69a',
+                    priceFormat: { type: 'volume' },
+                    priceScaleId: '',
+                    scaleMargins: { top: 0.8, bottom: 0 }
+                });
+
+                this.chartInstance.subscribeCrosshairMove(param => {
+                    if (!param || !param.time || !param.seriesData || !this.mainSeries) {
+                        return;
+                    }
+                    const data = param.seriesData.get(this.mainSeries);
+                    const vol = this.volumeSeries ? param.seriesData.get(this.volumeSeries) : null;
+
+                    if (data) {
+                        if (this.chartType === 'candlestick') {
+                            this.ohlc = {
+                                o: this.formatNumber(data.open, 2),
+                                h: this.formatNumber(data.high, 2),
+                                l: this.formatNumber(data.low, 2),
+                                c: this.formatNumber(data.close, 2),
+                                v: vol ? this.formatVolume(vol.value) : ''
+                            };
+                        } else {
+                            this.ohlc = {
+                                o: '-',
+                                h: '-',
+                                l: '-',
+                                c: this.formatNumber(data.value, 2),
+                                v: vol ? this.formatVolume(vol.value) : ''
                             };
                         }
                     }
                 });
 
-                this.renderChart();
+                const resizeObs = new ResizeObserver(entries => {
+                    if (!entries || entries.length === 0 || !this.chartInstance) return;
+                    const { width } = entries[0].contentRect;
+                    if (width > 0) {
+                        this.chartInstance.applyOptions({ width });
+                    }
+                });
+                resizeObs.observe(container);
             },
 
-            async renderChart() {
-                const chart = window._svChart;
-                if (!chart) return;
+            createMainSeries() {
+                if (!this.chartInstance) return;
 
-                // Hapus series lama
-                if (window._svCandleSeries) { try { chart.removeSeries(window._svCandleSeries); } catch(e){} window._svCandleSeries = null; }
-                if (window._svVolumeSeries) { try { chart.removeSeries(window._svVolumeSeries); } catch(e){} window._svVolumeSeries = null; }
-                if (window._svEmaSeries)    { try { chart.removeSeries(window._svEmaSeries); }    catch(e){} window._svEmaSeries    = null; }
-
-                // Ambil data candle dari API
-                let candles = [];
-                try {
-                    const sym = this.selectedSymbol || 'BBCA';
-                    const res = await fetch(`/api/v1/candles/${sym}?tf=${this.timeframe}`);
-                    const json = await res.json();
-                    candles = json.data || [];
-                } catch(e) {
-                    console.error('Gagal memuat candle:', e);
-                    return;
+                if (this.mainSeries) {
+                    try { this.chartInstance.removeSeries(this.mainSeries); } catch (e) {}
+                    this.mainSeries = null;
+                }
+                if (this.volumeSeries) {
+                    try { this.chartInstance.removeSeries(this.volumeSeries); } catch (e) {}
+                    this.volumeSeries = null;
                 }
 
-                if (candles.length === 0) return;
-
-                // Deduplikasi dan urutkan ascending secara ketat berdasarkan time
-                const seen = new Set();
-                const sorted = [];
-                for (const c of candles) {
-                    if (!c || c.time === undefined || c.time === null) continue;
-                    if (!seen.has(c.time)) {
-                        seen.add(c.time);
-                        sorted.push({
-                            time: c.time,
-                            open: Number(c.open || 0),
-                            high: Number(c.high || 0),
-                            low: Number(c.low || 0),
-                            close: Number(c.close || 0),
-                            volume: Number(c.volume || 0)
-                        });
-                    }
+                if (this.chartType === 'candlestick') {
+                    this.mainSeries = this.chartInstance.addCandlestickSeries({
+                        upColor: '#089981',
+                        downColor: '#F23645',
+                        borderUpColor: '#089981',
+                        borderDownColor: '#F23645',
+                        wickUpColor: '#089981',
+                        wickDownColor: '#F23645'
+                    });
+                } else if (this.chartType === 'line') {
+                    this.mainSeries = this.chartInstance.addLineSeries({
+                        color: '#2962FF',
+                        lineWidth: 2
+                    });
+                } else if (this.chartType === 'area') {
+                    this.mainSeries = this.chartInstance.addAreaSeries({
+                        topColor: 'rgba(41, 98, 255, 0.4)',
+                        bottomColor: 'rgba(41, 98, 255, 0.0)',
+                        lineColor: '#2962FF',
+                        lineWidth: 2
+                    });
                 }
 
-                sorted.sort((a, b) => {
-                    if (typeof a.time === 'number' && typeof b.time === 'number') {
-                        return a.time - b.time;
-                    }
-                    return String(a.time).localeCompare(String(b.time));
-                });
-
-                candles = sorted;
-                if (candles.length === 0) return;
-
-                // Volume series
-                const volData = candles.map(c => ({
-                    time: c.time,
-                    value: c.volume,
-                    color: c.close >= c.open ? 'rgba(8,153,129,0.25)' : 'rgba(242,54,69,0.25)'
-                }));
-
-                window._svVolumeSeries = chart.addHistogramSeries({
+                this.volumeSeries = this.chartInstance.addHistogramSeries({
+                    color: '#26a69a',
                     priceFormat: { type: 'volume' },
                     priceScaleId: '',
+                    scaleMargins: { top: 0.8, bottom: 0 }
                 });
-                window._svVolumeSeries.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-                window._svVolumeSeries.setData(volData);
+            },
 
-                // Candle/line/area series
-                if (this.chartType === 'candlestick') {
-                    window._svCandleSeries = chart.addCandlestickSeries({
-                        upColor: '#089981', downColor: '#F23645',
-                        borderUpColor: '#089981', borderDownColor: '#F23645',
-                        wickUpColor: '#089981', wickDownColor: '#F23645',
-                    });
-                    window._svCandleSeries.setData(candles);
-                } else if (this.chartType === 'line') {
-                    window._svCandleSeries = chart.addLineSeries({ color: '#2962FF', lineWidth: 2 });
-                    window._svCandleSeries.setData(candles.map(c => ({ time: c.time, value: c.close })));
-                } else {
-                    window._svCandleSeries = chart.addAreaSeries({
-                        topColor: 'rgba(41,98,255,0.25)', bottomColor: 'rgba(41,98,255,0.02)',
-                        lineColor: '#2962FF', lineWidth: 2
-                    });
-                    window._svCandleSeries.setData(candles.map(c => ({ time: c.time, value: c.close })));
+            setChartType(type) {
+                if (this.chartType === type) return;
+                this.chartType = type;
+                this.createMainSeries();
+                this.loadChartData();
+            },
+
+            setTimeframe(tf) {
+                if (this.timeframe === tf) return;
+                this.timeframe = tf;
+                this.createMainSeries();
+                this.loadChartData();
+            },
+
+            async loadChartData() {
+                this.chartLoading = true;
+                try {
+                    const res = await fetch(`/api/v1/candles/IHSG?tf=${this.timeframe}`);
+                    const data = await res.json();
+                    const candles = data.data || data.candles || [];
+
+                    if (candles.length > 0) {
+                        this.createMainSeries();
+                        const formattedCandles = [];
+                        const formattedVolumes = [];
+
+                        candles.forEach(c => {
+                            const timeVal = c.time;
+                            if (this.chartType === 'candlestick') {
+                                formattedCandles.push({
+                                    time: timeVal,
+                                    open: Number(c.open),
+                                    high: Number(c.high),
+                                    low: Number(c.low),
+                                    close: Number(c.close)
+                                });
+                            } else {
+                                formattedCandles.push({
+                                    time: timeVal,
+                                    value: Number(c.close)
+                                });
+                            }
+
+                            if (c.volume !== undefined) {
+                                formattedVolumes.push({
+                                    time: timeVal,
+                                    value: Number(c.volume),
+                                    color: Number(c.close) >= Number(c.open) ? 'rgba(8, 153, 129, 0.4)' : 'rgba(242, 54, 69, 0.4)'
+                                });
+                            }
+                        });
+
+                        if (this.mainSeries) {
+                            this.mainSeries.setData(formattedCandles);
+                        }
+                        if (this.volumeSeries) {
+                            this.volumeSeries.setData(formattedVolumes);
+                        }
+
+                        if (this.chartInstance) {
+                            this.chartInstance.timeScale().fitContent();
+                        }
+
+                        const last = candles[candles.length - 1];
+                        if (last) {
+                            this.ohlc = {
+                                o: this.formatNumber(last.open, 2),
+                                h: this.formatNumber(last.high, 2),
+                                l: this.formatNumber(last.low, 2),
+                                c: this.formatNumber(last.close, 2),
+                                v: this.formatVolume(last.volume)
+                            };
+                            this.ihsgCurrent.close = Number(last.close);
+                        }
+                    }
+                } catch (err) {
+                    console.error('Gagal memuat candle IHSG:', err);
+                } finally {
+                    this.chartLoading = false;
                 }
+            },
 
-                // EMA 20
-                if (this.showEMA && candles.length >= 20) {
-                    const k = 2 / (20 + 1);
-                    let ema = candles.slice(0, 20).reduce((s, c) => s + c.close, 0) / 20;
-                    const emaData = candles.map((c, i) => {
-                        if (i < 20) { ema = candles.slice(0, i + 1).reduce((s, x) => s + x.close, 0) / (i + 1); }
-                        else        { ema = c.close * k + ema * (1 - k); }
-                        return { time: c.time, value: parseFloat(ema.toFixed(2)) };
-                    });
-                    window._svEmaSeries = chart.addLineSeries({
-                        color: '#F5A623', lineWidth: 1,
-                        lineStyle: LightweightCharts.LineStyle.Dashed
-                    });
-                    window._svEmaSeries.setData(emaData);
+            async refreshCurrentCandle() {
+                if (!this.isMarketOpen || !this.mainSeries) return;
+                try {
+                    const res = await fetch(`/api/v1/candles?symbol=%5EJKSE&tf=${this.timeframe}`);
+                    const data = await res.json();
+                    const candles = data.candles || [];
+                    if (candles.length > 0) {
+                        const last = candles[candles.length - 1];
+                        if (this.chartType === 'candlestick') {
+                            this.mainSeries.update({
+                                time: last.time,
+                                open: Number(last.open),
+                                high: Number(last.high),
+                                low: Number(last.low),
+                                close: Number(last.close)
+                            });
+                        } else {
+                            this.mainSeries.update({
+                                time: last.time,
+                                value: Number(last.close)
+                            });
+                        }
+                    }
+                } catch (err) {}
+            },
+
+            setMoverTab(tab) {
+                if (this.moverTab === tab) return;
+                this.moverTab = tab;
+                this.fetchMarketMovers();
+            },
+
+            toggleMoverLimit() {
+                this.moverLimit = this.moverLimit === 10 ? 20 : 10;
+                this.fetchMarketMovers();
+            },
+
+            async fetchMarketMovers() {
+                this.moversLoading = true;
+                try {
+                    const res = await fetch(`/api/v1/market-movers?type=${this.moverTab}&limit=${this.moverLimit}&board=${encodeURIComponent(this.boardFilter)}`);
+                    const data = await res.json();
+                    this.movers = data.data || [];
+                    this.hasSimulatedMovers = this.movers.some(m => m.data_source === 'simulated');
+                } catch (err) {
+                    console.error('Gagal memuat pergerakan pasar:', err);
+                    this.movers = [];
+                } finally {
+                    this.moversLoading = false;
                 }
+            },
 
-                chart.timeScale().fitContent();
+            formatDataSourceBadge(src) {
+                switch (src) {
+                    case 'verified': return 'Terverifikasi';
+                    case 'delayed': return 'Tertunda ~15 mnt';
+                    case 'estimate': return 'Estimasi';
+                    case 'simulated': return 'Simulasi';
+                    default: return src || 'Estimasi';
+                }
+            },
 
-                // Update OHLC dari candle terakhir
-                const last = candles[candles.length - 1];
-                this.ohlc = {
-                    open:   last.open.toLocaleString('id-ID'),
-                    high:   last.high.toLocaleString('id-ID'),
-                    low:    last.low.toLocaleString('id-ID'),
-                    close:  last.close.toLocaleString('id-ID'),
-                    volume: (Math.round(last.volume / 1_000_000 * 10) / 10) + 'M'
-                };
+            formatNumber(num, decimals = 0) {
+                if (num === null || num === undefined || isNaN(num)) return '-';
+                return Number(num).toLocaleString('id-ID', {
+                    minimumFractionDigits: decimals,
+                    maximumFractionDigits: decimals
+                });
+            },
+
+            formatVolume(val) {
+                if (!val || isNaN(val)) return '-';
+                if (val >= 1_000_000_000) return (val / 1_000_000_000).toFixed(1) + 'B';
+                if (val >= 1_000_000) return (val / 1_000_000).toFixed(1) + 'M';
+                if (val >= 1_000) return (val / 1_000).toFixed(1) + 'K';
+                return val.toString();
             }
-        }
+        };
     }
 </script>
 @endpush

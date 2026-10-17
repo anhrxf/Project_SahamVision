@@ -180,11 +180,13 @@ class StockDataService
     }
 
     /**
-     * Seed realistic candles ending exactly on 17 Oktober 2026
+     * Seed realistic candles ending exactly on 16/17 Oktober 2026
      */
     public function generateCandlesForStock(Stock $stock, float $basePrice, int $days = 180): void
     {
-        $endDate = Carbon::create(2026, 10, 17, 16, 0, 0, 'Asia/Jakarta');
+        $endDate = $stock->category === 'crypto'
+            ? Carbon::create(2026, 10, 17, 16, 0, 0, 'Asia/Jakarta')
+            : Carbon::create(2026, 10, 16, 16, 0, 0, 'Asia/Jakarta');
         $startDate = $endDate->copy()->subDays($days);
         $currentPrice = $basePrice * 0.86;
         $volatility = ($stock->category === 'crypto') ? 0.04 : (($stock->currency === 'IDR') ? 0.015 : 0.02);
@@ -269,7 +271,7 @@ class StockDataService
             'status' => 'ACTIVE',
             'current_pnl_percent' => 0.0,
             'notes' => $signalData['notes'],
-            'generated_at' => Carbon::create(2026, 10, 17, 15, 30, 0),
+            'generated_at' => Carbon::create(2026, 10, 16, 15, 30, 0),
         ]);
     }
 
@@ -342,7 +344,7 @@ class StockDataService
                     'status' => 'ACTIVE',
                     'current_pnl_percent' => 0.0,
                     'notes' => $signalData['notes'],
-                    'generated_at' => Carbon::create(2026, 10, 17, 15, 30, 0),
+                    'generated_at' => Carbon::create(2026, 10, 16, 15, 30, 0),
                 ]
             );
         }

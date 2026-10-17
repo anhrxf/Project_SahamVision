@@ -333,6 +333,98 @@
         } else {
             document.documentElement.classList.add('dark');
         }
+
+        // Global Alpine Watchlist Store (sv_watchlist)
+        document.addEventListener('alpine:init', () => {
+            const STORAGE_KEY = 'sv_watchlist';
+            const DEFAULT_SYMBOLS = ['BBCA', 'BBRI', 'BMRI', 'BBNI', 'ASII', 'TLKM', 'GOTO'];
+
+            function cleanSymbol(sym) {
+                if (!sym) return '';
+                return String(sym).replace(/\.JK$/i, '').toUpperCase().trim();
+            }
+
+            function readStorage() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (raw === null) {
+                        localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_SYMBOLS));
+                        return [...DEFAULT_SYMBOLS];
+                    }
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed)) {
+                        return parsed.map(cleanSymbol).filter(Boolean).slice(0, 100);
+                    }
+                } catch (e) {
+                    console.warn('Gagal membaca sv_watchlist dari localStorage', e);
+                }
+                return [...DEFAULT_SYMBOLS];
+            }
+
+            function writeStorage(items) {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, 100)));
+                } catch (e) {
+                    console.warn('Gagal menyimpan sv_watchlist ke localStorage', e);
+                }
+            }
+
+            Alpine.store('watchlist', {
+                items: readStorage(),
+                toastMessage: '',
+                toastTimeout: null,
+
+                showToast(msg) {
+                    this.toastMessage = msg;
+                    if (this.toastTimeout) clearTimeout(this.toastTimeout);
+                    this.toastTimeout = setTimeout(() => {
+                        this.toastMessage = '';
+                    }, 2000);
+                },
+
+                has(symbol) {
+                    const clean = cleanSymbol(symbol);
+                    return this.items.includes(clean);
+                },
+
+                toggle(symbol) {
+                    const clean = cleanSymbol(symbol);
+                    if (!clean) return;
+                    if (this.has(clean)) {
+                        this.remove(clean);
+                    } else {
+                        if (this.items.length >= 100) {
+                            this.showToast('Maksimal 100 saham di watchlist');
+                            return;
+                        }
+                        this.items = [...this.items, clean];
+                        writeStorage(this.items);
+                        this.showToast('Ditambahkan ke watchlist');
+                        window.dispatchEvent(new CustomEvent('watchlist-changed', { detail: { items: this.items } }));
+                    }
+                },
+
+                remove(symbol) {
+                    const clean = cleanSymbol(symbol);
+                    if (!clean) return;
+                    this.items = this.items.filter(s => s !== clean);
+                    writeStorage(this.items);
+                    this.showToast('Dihapus dari watchlist');
+                    window.dispatchEvent(new CustomEvent('watchlist-changed', { detail: { items: this.items } }));
+                },
+
+                syncFromStorage() {
+                    this.items = readStorage();
+                    window.dispatchEvent(new CustomEvent('watchlist-changed', { detail: { items: this.items } }));
+                }
+            });
+
+            window.addEventListener('storage', (event) => {
+                if (event.key === STORAGE_KEY) {
+                    Alpine.store('watchlist').syncFromStorage();
+                }
+            });
+        });
     </script>
 </head>
 <body class="min-h-screen flex flex-col bg-main text-main antialiased selection:bg-brand selection:text-white" x-data="themeManager()">
@@ -476,26 +568,43 @@
                                     <span x-show="loading" class="text-brand animate-pulse">Memuat...</span>
                                 </div>
                                 <template x-for="(item, idx) in results" :key="item.full_symbol">
-                                    <a :href="(item.category === 'forex' || item.category === 'commodity') ? '/forex/' + item.symbol : '/stocks/' + item.full_symbol"
-                                       :class="activeIdx === idx ? 'bg-panel' : ''"
-                                       class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors">
-                                        <div>
-                                            <div class="flex items-center gap-1.5">
-                                                <span class="font-semibold text-main" x-text="item.provider_symbol || item.symbol"></span>
-                                                <span class="pill text-[9px]" :class="item.type_badge === 'Forex' ? 'bg-amber-500/10 text-amber-500 border-amber-500/30' : 'bg-brand/10 text-brand border-brand/30'" x-text="item.type_badge || 'Saham'"></span>
-                                                <span x-show="item.board" class="pill text-[9px]" x-text="item.board"></span>
-                                                <span x-show="item.data_source === 'estimate'" class="pill text-[9px] text-brand border-brand">Est</span>
-                                                <span x-show="item.data_source === 'simulated'" class="pill text-[9px] text-muted">Sim</span>
-                                            </div>
-                                            <div class="text-muted text-[11px] truncate max-w-[160px]" x-text="item.name"></div>
+                                    <div :class="activeIdx === idx ? 'bg-panel' : ''"
+                                         class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors group">
+                                        <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                                            <button 
+                                                type="button"
+                                                @click.stop="$store.watchlist.toggle(item.symbol)"
+                                                :aria-label="$store.watchlist.has(item.symbol) ? 'Hapus dari watchlist' : 'Tambah ke watchlist'"
+                                                :title="$store.watchlist.has(item.symbol) ? 'Hapus dari watchlist' : 'Tambah ke watchlist'"
+                                                class="min-w-[32px] min-h-[32px] w-8 h-8 flex items-center justify-center p-1 rounded hover:bg-theme/40 text-muted transition-colors flex-shrink-0"
+                                            >
+                                                <svg class="w-4 h-4 transition-colors"
+                                                     :class="$store.watchlist.has(item.symbol) ? 'text-amber-400 fill-amber-400' : 'text-muted fill-none hover:text-main'"
+                                                     viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" 
+                                                          d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+                                                </svg>
+                                            </button>
+                                            <a :href="(item.category === 'forex' || item.category === 'commodity') ? '/forex/' + item.symbol : '/stocks/' + item.full_symbol"
+                                               class="flex-1 min-w-0">
+                                                <div class="flex items-center gap-1.5">
+                                                    <span class="font-semibold text-main" x-text="item.provider_symbol || item.symbol"></span>
+                                                    <span class="pill text-[9px]" :class="item.type_badge === 'Forex' ? 'bg-amber-500/10 text-amber-500 border-amber-500/30' : 'bg-brand/10 text-brand border-brand/30'" x-text="item.type_badge || 'Saham'"></span>
+                                                    <span x-show="item.board" class="pill text-[9px]" x-text="item.board"></span>
+                                                    <span x-show="item.data_source === 'estimate'" class="pill text-[9px] text-brand border-brand">Est</span>
+                                                    <span x-show="item.data_source === 'simulated'" class="pill text-[9px] text-muted">Sim</span>
+                                                </div>
+                                                <div class="text-muted text-[11px] truncate max-w-[150px]" x-text="item.name"></div>
+                                            </a>
                                         </div>
-                                        <div class="text-right tabular-nums">
+                                        <a :href="(item.category === 'forex' || item.category === 'commodity') ? '/forex/' + item.symbol : '/stocks/' + item.full_symbol"
+                                           class="text-right tabular-nums pl-2">
                                             <div class="font-semibold text-main" x-text="item.formatted_price"></div>
                                             <div class="text-[10px] font-semibold" :class="item.change_percent >= 0 ? 'text-up' : 'text-down'">
                                                 <span x-text="(item.change_percent >= 0 ? '+' : '') + item.change_percent + '%'"></span>
                                             </div>
-                                        </div>
-                                    </a>
+                                        </a>
+                                    </div>
                                 </template>
                                 <div x-show="!loading && results.length === 0" class="px-2.5 py-3 text-center text-muted text-[11px]">
                                     Kode atau nama emiten tidak ditemukan
@@ -506,46 +615,45 @@
                         <template x-if="query.trim().length === 0">
                             <div>
                                 <div class="px-2.5 py-1 text-[10px] text-muted uppercase font-semibold">Emiten Populer</div>
-                                <a href="{{ route('stocks.show', 'BBCA.JK') }}" class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors">
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="font-semibold text-main">BBCA</span>
-                                        <span class="pill text-[9px]">Saham</span>
+                                @php
+                                    $populars = [
+                                        ['sym' => 'BBCA', 'name' => 'Bank Central Asia Tbk', 'price' => '5.400', 'tag' => '*Est'],
+                                        ['sym' => 'BBRI', 'name' => 'Bank Rakyat Indonesia', 'price' => '2.730', 'tag' => '*Est'],
+                                        ['sym' => 'BMRI', 'name' => 'Bank Mandiri', 'price' => '3.500', 'tag' => '*Est'],
+                                        ['sym' => 'ASII', 'name' => 'Astra International Tbk', 'price' => '4.190', 'tag' => ''],
+                                        ['sym' => 'TLKM', 'name' => 'Telkom Indonesia', 'price' => 'Simulasi', 'tag' => ''],
+                                    ];
+                                @endphp
+                                @foreach($populars as $pop)
+                                    <div class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors group">
+                                        <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                                            <button 
+                                                type="button"
+                                                @click.stop="$store.watchlist.toggle('{{ $pop['sym'] }}')"
+                                                :aria-label="$store.watchlist.has('{{ $pop['sym'] }}') ? 'Hapus dari watchlist' : 'Tambah ke watchlist'"
+                                                :title="$store.watchlist.has('{{ $pop['sym'] }}') ? 'Hapus dari watchlist' : 'Tambah ke watchlist'"
+                                                class="min-w-[32px] min-h-[32px] w-8 h-8 flex items-center justify-center p-1 rounded hover:bg-theme/40 text-muted transition-colors flex-shrink-0"
+                                            >
+                                                <svg class="w-4 h-4 transition-colors"
+                                                     :class="$store.watchlist.has('{{ $pop['sym'] }}') ? 'text-amber-400 fill-amber-400' : 'text-muted fill-none hover:text-main'"
+                                                     viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" 
+                                                          d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+                                                </svg>
+                                            </button>
+                                            <a href="{{ route('stocks.show', $pop['sym'] . '.JK') }}" class="flex-1 min-w-0">
+                                                <div class="flex items-center gap-1.5">
+                                                    <span class="font-semibold text-main">{{ $pop['sym'] }}</span>
+                                                    <span class="pill text-[9px]">Saham</span>
+                                                </div>
+                                                <span class="text-muted text-[11px] truncate block">{{ $pop['name'] }}</span>
+                                            </a>
+                                        </div>
+                                        <a href="{{ route('stocks.show', $pop['sym'] . '.JK') }}" class="text-down tabular-nums font-semibold pl-2">
+                                            {{ $pop['price'] }} @if($pop['tag'])<span class="text-[9px]">{{ $pop['tag'] }}</span>@endif
+                                        </a>
                                     </div>
-                                    <span class="text-muted text-[11px]">Bank Central Asia Tbk</span>
-                                    <span class="text-down tabular-nums font-semibold">5.400 <span class="text-[9px]">*Est</span></span>
-                                </a>
-                                <a href="{{ route('stocks.show', 'BBRI.JK') }}" class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors">
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="font-semibold text-main">BBRI</span>
-                                        <span class="pill text-[9px]">Saham</span>
-                                    </div>
-                                    <span class="text-muted text-[11px]">Bank Rakyat Indonesia</span>
-                                    <span class="text-down tabular-nums font-semibold">2.730 <span class="text-[9px]">*Est</span></span>
-                                </a>
-                                <a href="{{ route('stocks.show', 'BMRI.JK') }}" class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors">
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="font-semibold text-main">BMRI</span>
-                                        <span class="pill text-[9px]">Saham</span>
-                                    </div>
-                                    <span class="text-muted text-[11px]">Bank Mandiri</span>
-                                    <span class="text-down tabular-nums font-semibold">3.500 <span class="text-[9px]">*Est</span></span>
-                                </a>
-                                <a href="{{ route('stocks.show', 'ASII.JK') }}" class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors">
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="font-semibold text-main">ASII</span>
-                                        <span class="pill text-[9px]">Saham</span>
-                                    </div>
-                                    <span class="text-muted text-[11px]">Astra International Tbk</span>
-                                    <span class="text-down tabular-nums font-semibold">4.190</span>
-                                </a>
-                                <a href="{{ route('stocks.show', 'TLKM.JK') }}" class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors">
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="font-semibold text-main">TLKM</span>
-                                        <span class="pill text-[9px]">Saham</span>
-                                    </div>
-                                    <span class="text-muted text-[11px]">Telkom Indonesia</span>
-                                    <span class="text-down tabular-nums font-semibold">Simulasi</span>
-                                </a>
+                                @endforeach
                             </div>
                         </template>
                     </div>
@@ -648,7 +756,7 @@
                 <span class="text-up font-mono">17 Okt 2026</span>
             </div>
             <div>
-                Data diperbarui secara realtime dengan kalkulasi konfluensi teknikal teruji.
+                Data diperbarui secara berkala dengan kalkulasi konfluensi teknikal teruji.
             </div>
         </div>
     </footer>
@@ -671,6 +779,25 @@
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
             <span>Portofolio</span>
         </a>
+    </div>
+
+    <!-- Global Watchlist Toast Notification (2s) -->
+    <div 
+        x-data
+        x-show="$store.watchlist && $store.watchlist.toastMessage"
+        x-transition:enter="transition ease-out duration-150"
+        x-transition:enter-start="opacity-0 translate-y-2"
+        x-transition:enter-end="opacity-100 translate-y-0"
+        x-transition:leave="transition ease-in duration-150"
+        x-transition:leave-start="opacity-100 translate-y-0"
+        x-transition:leave-end="opacity-0 translate-y-2"
+        x-cloak
+        class="fixed bottom-14 right-4 z-50 bg-surface border border-theme shadow-2xl rounded-md px-3 py-2 text-xs font-semibold text-main flex items-center gap-2 pointer-events-none"
+    >
+        <svg class="w-4 h-4 text-amber-400 fill-amber-400 flex-shrink-0" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+        </svg>
+        <span x-text="$store.watchlist ? $store.watchlist.toastMessage : ''"></span>
     </div>
 
     @stack('scripts')

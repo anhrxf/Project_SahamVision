@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Stock;
 use App\Models\Signal;
 use App\Services\TwelveDataService;
+use App\Services\BybitService;
 use App\Services\ConfluenceSignalEngine;
 use Illuminate\Http\Request;
 use Carbon\Carbon;
@@ -58,7 +59,7 @@ class ForexController extends Controller
         return view('forex.index', compact('pairs', 'group', 'q', 'sort', 'counts', 'isMarketOpen'));
     }
 
-    public function show(string $slug, TwelveDataService $twelveData, ConfluenceSignalEngine $signalEngine)
+    public function show(string $slug, BybitService $bybit, TwelveDataService $twelveData, ConfluenceSignalEngine $signalEngine)
     {
         $clean = strtoupper(str_replace(['/', '-', ' '], '', $slug));
         $providerCandidate = str_contains($slug, '/')
@@ -74,7 +75,9 @@ class ForexController extends Controller
             })
             ->firstOrFail();
 
-        $quote = $twelveData->quote($stock->provider_symbol ?? $stock->symbol);
+        // Coba ambil dari Bybit API terlebih dahulu, fallback ke Twelve Data
+        $quote = $bybit->quote($stock->symbol)
+            ?? $twelveData->quote($stock->provider_symbol ?? $stock->symbol);
 
         // Perbarui harga terakhir di DB jika didapat
         if (isset($quote['price']) && $quote['price'] > 0) {

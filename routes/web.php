@@ -38,6 +38,8 @@ Route::prefix('api/v1')->group(function () {
     // Live Real-Time Feeds
     Route::get('/live-quotes', [LiveMarketController::class, 'quotes']);
     Route::get('/quotes', [LiveMarketController::class, 'quotes']);
+    Route::get('/sparklines', [LiveMarketController::class, 'sparklines']);
+    Route::get('/market-movers', [LiveMarketController::class, 'marketMovers']);
     Route::get('/orderbook/{symbol}', [LiveMarketController::class, 'orderbook']);
     Route::get('/running-trades', [LiveMarketController::class, 'runningTrades']);
     Route::get('/market-breadth', [LiveMarketController::class, 'marketBreadth']);
@@ -49,5 +51,6 @@ Route::prefix('api/v1')->group(function () {
     Route::get('/quote/{symbol}', [LiveMarketController::class, 'liveQuote']);
 
     // Candle OHLCV
+    Route::get('/candles', [LiveMarketController::class, 'candles']);
     Route::get('/candles/{symbol}', [LiveMarketController::class, 'candles']);
 });

@@ -4,12 +4,15 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Stock;
+use App\Models\HistoricalPrice;
 use App\Services\StockDataService;
 use App\Services\TwelveDataService;
 use App\Services\YahooFinanceService;
 use App\Services\OrderBookProvider;
+use App\Services\MarketStatusService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class LiveMarketController extends Controller
 {
@@ -361,46 +364,292 @@ class LiveMarketController extends Controller
     }
 
     /**
-     * Candle OHLCV — sumber: Yahoo Finance (live) → DB → deterministik
-     * GET /api/v1/candles/{symbol}?tf=1D|1W|1M
+     * Sparklines data penutupan harian (22 titik) untuk watchlist
+     * GET /api/v1/sparklines?symbols=A.JK,B.JK&range=1M
+     * Maksimal 50 simbol per permintaan. Cache 5 menit.
      */
-    public function candles(string $symbol, Request $request): JsonResponse
+    public function sparklines(Request $request): JsonResponse
     {
-        $sym = strtoupper($symbol);
-        $tf  = $request->get('tf', '1D');
+        $symbolsParam = $request->query('symbols', '');
+        if (empty(trim($symbolsParam))) {
+            return response()->json(['status' => 'error', 'message' => 'Parameter symbols wajib diisi'], 422);
+        }
 
-        // IHSG: coba Yahoo Finance (^JKSE) dulu
-        if ($sym === 'IHSG') {
-            $yfCandles = $this->yahooService->getCandles('IHSG', $tf);
+        $symbols = array_values(array_filter(array_map('trim', explode(',', $symbolsParam))));
+        if (count($symbols) > 50) {
+            return response()->json(['status' => 'error', 'message' => 'Maksimal 50 simbol per permintaan'], 422);
+        }
 
-            if (count($yfCandles) >= 50) {
+        $range = $request->query('range', '1M');
+        $cacheKey = 'sparklines_' . md5(implode(',', $symbols) . '_' . $range);
+
+        $data = Cache::remember($cacheKey, 300, function () use ($symbols) {
+            $expandedSymbols = [];
+            foreach ($symbols as $s) {
+                $clean = strtoupper(str_replace(['.JK', '-USD'], '', $s));
+                $expandedSymbols[] = $s;
+                $expandedSymbols[] = $clean;
+                $expandedSymbols[] = $clean . '.JK';
+            }
+
+            $stocks = Stock::whereIn('symbol', array_unique($expandedSymbols))
+                ->get()
+                ->keyBy(fn($st) => $st->clean_symbol);
+
+            $result = [];
+            foreach ($symbols as $rawSym) {
+                $clean = strtoupper(str_replace(['.JK', '-USD'], '', $rawSym));
+                $stock = $stocks->get($clean);
+
+                $points = [];
+                $direction = 'neutral';
+                $changePercent = 0.0;
+
+                if ($stock) {
+                    $changePercent = (float) $stock->change_percent;
+                    // Ambil 22 penutupan terakhir dari historical_prices
+                    $dbPrices = HistoricalPrice::where('stock_id', $stock->id)
+                        ->where('timeframe', '1d')
+                        ->orderBy('date', 'desc')
+                        ->take(22)
+                        ->get();
+
+                    if ($dbPrices->count() >= 5) {
+                        $points = $dbPrices->reverse()->pluck('close')->map(fn($v) => (float)$v)->values()->toArray();
+                    } else {
+                        $apiCandles = $this->stockService->getCandlesForApi($stock, '1D');
+                        $sliced = array_slice($apiCandles, -22);
+                        $points = array_values(array_map(fn($c) => (float)$c['close'], $sliced));
+                    }
+
+                    $direction = $stock->change_percent >= 0 ? 'up' : 'down';
+                } elseif ($clean === 'IHSG') {
+                    $ihsg = config('market.ihsg', []);
+                    $stockObj = new Stock([
+                        'symbol' => 'IHSG',
+                        'name' => 'IHSG',
+                        'current_price' => $ihsg['close'] ?? 5185.10,
+                        'previous_close' => $ihsg['prev_close'] ?? 5863.78,
+                        'change_price' => $ihsg['change'] ?? -678.67,
+                        'change_percent' => $ihsg['pct'] ?? -11.57,
+                    ]);
+                    $stockObj->exists = false;
+                    $apiCandles = $this->stockService->getCandlesForApi($stockObj, '1D');
+                    $sliced = array_slice($apiCandles, -22);
+                    $points = array_values(array_map(fn($c) => (float)$c['close'], $sliced));
+                    $changePercent = (float)($ihsg['pct'] ?? -11.57);
+                    $direction = $changePercent >= 0 ? 'up' : 'down';
+                }
+
+                if (empty($points)) {
+                    $baseVal = (float)($stock?->current_price ?: 1000);
+                    $points = array_fill(0, 22, $baseVal);
+                }
+
+                $entry = [
+                    'symbol'         => $clean,
+                    'full_symbol'    => $stock?->symbol ?? ($clean . '.JK'),
+                    'points'         => $points,
+                    'direction'      => $direction,
+                    'change_percent' => $changePercent,
+                ];
+
+                $result[$rawSym] = $entry;
+                $result[$clean]  = $entry;
+            }
+
+            return $result;
+        });
+
+        return response()->json($data);
+    }
+
+    /**
+     * Market Movers: gainers, losers, volume, value
+     * GET /api/v1/market-movers?type=gainers|losers|volume|value&limit=20&board=
+     * Cache 30 detik.
+     */
+    public function marketMovers(Request $request): JsonResponse
+    {
+        $type = strtolower($request->query('type', 'gainers'));
+        if (!in_array($type, ['gainers', 'losers', 'volume', 'value'], true)) {
+            $type = 'gainers';
+        }
+
+        $limit = min(100, max(1, (int) $request->query('limit', 20)));
+        $board = trim($request->query('board', ''));
+
+        $cacheKey = "market_movers_{$type}_{$limit}_" . ($board !== '' ? $board : 'all');
+
+        $data = Cache::remember($cacheKey, 30, function () use ($type, $limit, $board) {
+            $query = Stock::where('is_active', true)->where('category', 'idx');
+
+            if ($board !== '' && !in_array(strtolower($board), ['all', 'semua'], true)) {
+                $query->where('board', $board);
+            }
+
+            if ($type === 'gainers') {
+                $query->where('change_percent', '>', 0)->orderByDesc('change_percent');
+            } elseif ($type === 'losers') {
+                $query->where('change_percent', '<', 0)->orderBy('change_percent', 'asc');
+            } elseif ($type === 'volume') {
+                $query->where('volume', '>', 0)->orderByDesc('volume');
+            } elseif ($type === 'value') {
+                $query->where('volume', '>', 0)->orderByRaw('(current_price * volume) DESC');
+            }
+
+            $stocks = $query->take($limit)->get();
+
+            $items = [];
+            foreach ($stocks as $idx => $s) {
+                $val = (float) ($s->current_price * $s->volume);
+
+                $isAra = false;
+                $isArb = false;
+                if ($s->current_price < 200) {
+                    if ($s->change_percent >= 34.0) $isAra = true;
+                } elseif ($s->current_price <= 5000) {
+                    if ($s->change_percent >= 24.0) $isAra = true;
+                } else {
+                    if ($s->change_percent >= 19.0) $isAra = true;
+                }
+                if ($s->change_percent <= -14.0) {
+                    $isArb = true;
+                }
+
+                $items[] = [
+                    'rank'             => $idx + 1,
+                    'symbol'           => $s->clean_symbol,
+                    'full_symbol'      => $s->symbol,
+                    'name'             => $s->name,
+                    'price'            => (float) $s->current_price,
+                    'formatted_price'  => number_format($s->current_price, 0, ',', '.'),
+                    'change'           => (float) $s->change_price,
+                    'change_percent'   => (float) $s->change_percent,
+                    'volume'           => (int) $s->volume,
+                    'formatted_volume' => $this->formatNumberShort((int) $s->volume),
+                    'value'            => $val,
+                    'formatted_value'  => $this->formatCurrencyShort($val),
+                    'board'            => $s->board ?? 'Utama',
+                    'data_source'      => $s->data_source ?? 'simulated',
+                    'source_label'     => match($s->data_source) {
+                        'verified' => 'Terverifikasi',
+                        'delayed'  => 'Tertunda ~15 mnt',
+                        'estimate' => 'Estimasi',
+                        default    => 'Simulasi',
+                    },
+                    'is_ara'           => $isAra,
+                    'is_arb'           => $isArb,
+                    'flag_ara_arb'     => $isAra ? 'ARA' : ($isArb ? 'ARB' : null),
+                ];
+            }
+
+            return $items;
+        });
+
+        $hasSimulated = collect($data)->contains(fn($item) => ($item['data_source'] ?? '') === 'simulated');
+
+        return response()->json([
+            'status'         => 'success',
+            'type'           => $type,
+            'limit'          => $limit,
+            'count'          => count($data),
+            'has_simulated'  => $hasSimulated,
+            'disclaimer'     => $hasSimulated ? 'Sebagian data simulasi' : null,
+            'data'           => $data,
+        ]);
+    }
+
+    /**
+     * Candle OHLCV — sumber: Yahoo Finance (delayed) → DB → deterministik
+     * GET /api/v1/candles/{symbol}?tf=1D|1W|1M|3M|1Y
+     * GET /api/v1/candles?symbol=xxx&tf=1D|1W|1M|3M|1Y
+     */
+    public function candles(Request $request, ?string $symbol = null): JsonResponse
+    {
+        $raw = $symbol ?: $request->get('symbol', 'IHSG');
+        $sym = strtoupper(trim(urldecode((string) $raw)));
+        $tf  = strtoupper($request->get('tf', '1D'));
+        $marketStatus = MarketStatusService::getStatus();
+
+        // 1. IHSG
+        if ($sym === 'IHSG' || $sym === '^JKSE') {
+            if ($tf === '1D') {
+                // Sesi intraday 5 menit
+                if ($marketStatus->isOpen) {
+                    $yfCandles = $this->yahooService->getCandles('^JKSE', '5M');
+                    if (count($yfCandles) >= 5) {
+                        return response()->json([
+                            'status'       => 'success',
+                            'symbol'       => 'IHSG',
+                            'tf'           => '1D',
+                            'session_date' => now()->format('Y-m-d'),
+                            'session'      => config('market.session'),
+                            'data_source'  => 'delayed',
+                            'source_label' => 'Tertunda ~15 mnt',
+                            'data'         => $yfCandles,
+                            'candles'      => $yfCandles,
+                        ]);
+                    }
+                }
+
+                // Jika pasar tutup atau Yahoo kosong/gagal: kembalikan sesi perdagangan terakhir (Jumat 16 Okt 2026)
+                $intraday = $this->generateIhsgIntradaySession('2026-10-16');
+                return response()->json([
+                    'status'       => 'success',
+                    'symbol'       => 'IHSG',
+                    'tf'           => '1D',
+                    'session_date' => '2026-10-16',
+                    'session'      => 'Penutupan 16 Okt 2026',
+                    'data_source'  => 'simulated',
+                    'source_label' => 'Simulasi',
+                    'data'         => $intraday,
+                    'candles'      => $intraday,
+                ]);
+            }
+
+            // Timeframe lain (1W, 1M, 3M, 1Y) tetap harian
+            $sliceCount = match($tf) {
+                '1W' => 7,
+                '1M' => 30,
+                '3M' => 90,
+                '1Y' => 250,
+                default => 250,
+            };
+
+            $yfCandles = $this->yahooService->getCandles('^JKSE', '1D');
+            if (count($yfCandles) >= 20) {
+                $sliced = array_values(array_slice($yfCandles, -$sliceCount));
                 return response()->json([
                     'status'       => 'success',
                     'symbol'       => 'IHSG',
                     'tf'           => $tf,
                     'session'      => config('market.session'),
-                    'data_source'  => 'live',
-                    'source_label' => 'Yahoo Finance',
-                    'data'         => $yfCandles,
+                    'data_source'  => 'delayed',
+                    'source_label' => 'Tertunda ~15 mnt',
+                    'data'         => $sliced,
+                    'candles'      => $sliced,
                 ]);
             }
 
-            // Fallback deterministik IHSG
-            $ihsg  = config('market.ihsg');
+            // Fallback deterministik harian IHSG
+            $ihsg  = config('market.ihsg', []);
             $stock = new Stock([
                 'symbol'         => 'IHSG',
                 'name'           => 'IHSG',
-                'current_price'  => $ihsg['close'],
-                'previous_close' => $ihsg['prev_close'],
-                'change_price'   => $ihsg['change'],
-                'change_percent' => $ihsg['pct'],
-                'day_open'       => $ihsg['open'],
-                'day_high'       => $ihsg['high'],
-                'day_low'        => $ihsg['low'],
+                'current_price'  => $ihsg['close'] ?? 5185.10,
+                'previous_close' => $ihsg['prev_close'] ?? 5863.78,
+                'change_price'   => $ihsg['change'] ?? -678.67,
+                'change_percent' => $ihsg['pct'] ?? -11.57,
+                'day_open'       => $ihsg['open'] ?? 5863.78,
+                'day_high'       => $ihsg['high'] ?? 5865.00,
+                'day_low'        => $ihsg['low'] ?? 5170.00,
                 'volume'         => 0,
                 'data_source'    => 'verified',
             ]);
             $stock->exists = false;
+            $allDaily = $this->stockService->getCandlesForApi($stock, '1D');
+            $slicedDaily = array_values(array_slice($allDaily, -$sliceCount));
 
             return response()->json([
                 'status'       => 'success',
@@ -408,46 +657,138 @@ class LiveMarketController extends Controller
                 'tf'           => $tf,
                 'session'      => config('market.session'),
                 'data_source'  => 'simulated',
-                'source_label' => 'Deterministik',
-                'data'         => $this->stockService->getCandlesForApi($stock, $tf),
+                'source_label' => 'Simulasi',
+                'data'         => $slicedDaily,
+                'candles'      => $slicedDaily,
             ]);
         }
 
+        // 2. Saham / Pair lain
         $stock = Stock::where('symbol', $sym)
             ->orWhere('symbol', $sym . '.JK')
             ->orWhere('symbol', $sym . '-USD')
+            ->orWhere('provider_symbol', $sym)
             ->first();
 
         if (! $stock) {
             return response()->json(['status' => 'error', 'message' => 'Saham tidak ditemukan'], 404);
         }
 
-        // Coba Yahoo Finance dulu
-        $yfCandles = $this->yahooService->getCandles($stock->symbol, $tf);
+        $sliceCount = match($tf) {
+            '1W' => 7,
+            '1M' => 30,
+            '3M' => 90,
+            '1Y' => 250,
+            default => 250,
+        };
 
+        // Coba Yahoo Finance dulu
+        $yfCandles = $this->yahooService->getCandles($stock->symbol, $tf === '1D' ? '1D' : $tf);
         if (count($yfCandles) >= 20) {
+            $slicedYf = $tf === '1D' ? $yfCandles : array_values(array_slice($yfCandles, -$sliceCount));
             return response()->json([
                 'status'       => 'success',
                 'symbol'       => $stock->clean_symbol,
                 'tf'           => $tf,
                 'session'      => config('market.session'),
-                'data_source'  => 'live',
-                'source_label' => 'Yahoo Finance',
-                'data'         => $yfCandles,
+                'data_source'  => 'delayed',
+                'source_label' => 'Tertunda ~15 mnt',
+                'data'         => $slicedYf,
+                'candles'      => $slicedYf,
             ]);
         }
 
         // Fallback: DB atau deterministik
-        $candles = $this->stockService->getCandlesForApi($stock, $tf);
-
+        $candles = $this->stockService->getCandlesForApi($stock, '1D');
+        $slicedFallback = array_values(array_slice($candles, -$sliceCount));
         return response()->json([
             'status'       => 'success',
             'symbol'       => $stock->clean_symbol,
             'tf'           => $tf,
             'session'      => config('market.session'),
             'data_source'  => 'simulated',
-            'source_label' => 'Deterministik',
-            'data'         => $candles,
+            'source_label' => 'Simulasi',
+            'data'         => $slicedFallback,
+            'candles'      => $slicedFallback,
         ]);
+    }
+
+    private function generateIhsgIntradaySession(string $date = '2026-10-16'): array
+    {
+        $startPrice = 5863.78;
+        $endPrice   = 5185.10;
+        $timeSlots  = [];
+
+        // Sesi I: 09:00 - 11:30 (step 5 menit)
+        $cur = \Carbon\Carbon::createFromFormat('Y-m-d H:i', "{$date} 09:00", 'Asia/Jakarta');
+        $end1 = \Carbon\Carbon::createFromFormat('Y-m-d H:i', "{$date} 11:30", 'Asia/Jakarta');
+        while ($cur <= $end1) {
+            $timeSlots[] = $cur->copy();
+            $cur->addMinutes(5);
+        }
+
+        // Sesi II: 14:00 - 15:50 (step 5 menit)
+        $cur = \Carbon\Carbon::createFromFormat('Y-m-d H:i', "{$date} 14:00", 'Asia/Jakarta');
+        $end2 = \Carbon\Carbon::createFromFormat('Y-m-d H:i', "{$date} 15:50", 'Asia/Jakarta');
+        while ($cur <= $end2) {
+            $timeSlots[] = $cur->copy();
+            $cur->addMinutes(5);
+        }
+
+        $totalSlots = count($timeSlots);
+        $candles = [];
+        $price = $startPrice;
+
+        foreach ($timeSlots as $idx => $slot) {
+            $t = $slot->timestamp;
+            $progress = $idx / max(1, $totalSlots - 1);
+            $target = $startPrice + ($endPrice - $startPrice) * $progress;
+            $wave = sin($idx * 0.4) * 15;
+            $close = $idx === $totalSlots - 1 ? $endPrice : round($target + $wave, 2);
+            $open = round($price, 2);
+            $high = round(max($open, $close) + abs(sin($idx * 0.7) * 8), 2);
+            $low = round(min($open, $close) - abs(cos($idx * 0.5) * 8), 2);
+            $vol = 50_000_000 + (int)(abs(sin($idx)) * 120_000_000);
+
+            $candles[] = [
+                'time'   => $t,
+                'open'   => $open,
+                'high'   => $high,
+                'low'    => $low,
+                'close'  => $close,
+                'volume' => $vol,
+            ];
+            $price = $close;
+        }
+
+        return $candles;
+    }
+
+    private function formatNumberShort(float|int $num): string
+    {
+        if ($num >= 1_000_000_000) {
+            return number_format($num / 1_000_000_000, 2, ',', '.') . 'B';
+        }
+        if ($num >= 1_000_000) {
+            return number_format($num / 1_000_000, 2, ',', '.') . 'M';
+        }
+        if ($num >= 1_000) {
+            return number_format($num / 1_000, 1, ',', '.') . 'K';
+        }
+        return number_format($num, 0, ',', '.');
+    }
+
+    private function formatCurrencyShort(float $val): string
+    {
+        if ($val >= 1_000_000_000_000) {
+            return 'Rp ' . number_format($val / 1_000_000_000_000, 2, ',', '.') . ' T';
+        }
+        if ($val >= 1_000_000_000) {
+            return 'Rp ' . number_format($val / 1_000_000_000, 2, ',', '.') . ' M';
+        }
+        if ($val >= 1_000_000) {
+            return 'Rp ' . number_format($val / 1_000_000, 2, ',', '.') . ' Jt';
+        }
+        return 'Rp ' . number_format($val, 0, ',', '.');
     }
 }

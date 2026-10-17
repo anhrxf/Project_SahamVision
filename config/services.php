@@ -41,4 +41,10 @@ return [
         'credits_per_minute' => (int) env('TWELVEDATA_CREDITS_PER_MINUTE', 8),
     ],
 
+    'bybit' => [
+        'key'      => env('BYBIT_API_KEY'),
+        'secret'   => env('BYBIT_API_SECRET'),
+        'base_url' => env('BYBIT_BASE_URL', 'https://api.bybit.com'),
+    ],
+
 ];

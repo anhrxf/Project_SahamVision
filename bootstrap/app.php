@@ -5,6 +5,19 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 
+if (!function_exists('market_status')) {
+    function market_status($time = null): \App\Services\MarketStatus
+    {
+        $carbon = null;
+        if ($time instanceof \Carbon\CarbonInterface) {
+            $carbon = $time;
+        } elseif (is_string($time) && !empty($time)) {
+            $carbon = \Carbon\Carbon::parse($time, \App\Services\MarketStatusService::TIMEZONE);
+        }
+        return \App\Services\MarketStatusService::getStatus($carbon);
+    }
+}
+
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',

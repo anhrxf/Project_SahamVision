@@ -12,7 +12,8 @@ class StockAnalysisTest extends TestCase
         $response = $this->get('/');
         $response->assertStatus(200);
         $response->assertSee('SahamVision');
-        $response->assertSee('Running Trade');
+        $response->assertSee('Watchlist');
+        $response->assertSee('IHSG');
     }
 
     public function test_stock_analysis_page_loads(): void

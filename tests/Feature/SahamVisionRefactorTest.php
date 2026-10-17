@@ -93,7 +93,7 @@ class SahamVisionRefactorTest extends TestCase
 
             $analysis = $engine->analyze($stock, $candles);
 
-            if (in_array($analysis['type'], ['STRONG BUY', 'BUY'])) {
+            if (in_array($analysis['signal_type'], ['STRONG BUY', 'BUY'])) {
                 $cutLoss = (float) $analysis['stop_loss'];
                 $entryPrice = (float) $analysis['entry_price'];
                 $tp1 = (float) $analysis['take_profit_1'];
@@ -124,7 +124,7 @@ class SahamVisionRefactorTest extends TestCase
     {
         // 1. Verify in database: no IDX stock has SELL or STRONG SELL
         $invalidDbSignals = Signal::whereHas('stock', fn($q) => $q->where('category', 'idx'))
-            ->whereIn('type', ['SELL', 'STRONG SELL'])
+            ->whereIn('signal_type', ['SELL', 'STRONG SELL'])
             ->count();
         $this->assertEquals(0, $invalidDbSignals, 'Database must not contain SELL or STRONG SELL signals for IDX stocks.');
 
@@ -153,9 +153,9 @@ class SahamVisionRefactorTest extends TestCase
 
         $analysis = $engine->analyze($stock, $candles);
 
-        $this->assertNotEquals('SELL', $analysis['type'], 'IDX stock signal must not be SELL.');
-        $this->assertNotEquals('STRONG SELL', $analysis['type'], 'IDX stock signal must not be STRONG SELL.');
-        $this->assertContains($analysis['type'], ['STRONG BUY', 'BUY', 'NEUTRAL', 'AVOID']);
+        $this->assertNotEquals('SELL', $analysis['signal_type'], 'IDX stock signal must not be SELL.');
+        $this->assertNotEquals('STRONG SELL', $analysis['signal_type'], 'IDX stock signal must not be STRONG SELL.');
+        $this->assertContains($analysis['signal_type'], ['STRONG BUY', 'BUY', 'NEUTRAL', 'AVOID']);
     }
 
     /**
@@ -175,7 +175,7 @@ class SahamVisionRefactorTest extends TestCase
             ]);
         }
 
-        $idxSellResponse = $this->post('/paper-trading', [
+        $idxSellResponse = $this->post(route('paper-trading.store'), [
             'stock_id' => $idxStock->id,
             'trade_type' => 'SELL',
             'shares_count' => 100,
@@ -202,7 +202,7 @@ class SahamVisionRefactorTest extends TestCase
             ]);
         }
 
-        $forexSellResponse = $this->post('/paper-trading', [
+        $forexSellResponse = $this->post(route('paper-trading.store'), [
             'stock_id' => $forexStock->id,
             'trade_type' => 'SELL',
             'shares_count' => 1,
@@ -290,7 +290,11 @@ class SahamVisionRefactorTest extends TestCase
     public function test_api_keys_do_not_appear_in_html_or_json_responses(): void
     {
         $fakeApiKey = 'SECRET_TEST_TWELVE_KEY_12345';
-        Config::set('twelvedata.api_key', $fakeApiKey);
+        $fakeBybitKey = 'SECRET_BYBIT_KEY_99999';
+        $fakeBybitSecret = 'SECRET_BYBIT_SECRET_88888';
+        Config::set('services.twelvedata.key', $fakeApiKey);
+        Config::set('services.bybit.key', $fakeBybitKey);
+        Config::set('services.bybit.secret', $fakeBybitSecret);
 
         // Check HTML pages
         $pages = [
@@ -305,6 +309,8 @@ class SahamVisionRefactorTest extends TestCase
             $response = $this->get($url);
             $response->assertStatus(200);
             $response->assertDontSee($fakeApiKey, false);
+            $response->assertDontSee($fakeBybitKey, false);
+            $response->assertDontSee($fakeBybitSecret, false);
         }
 
         // Check JSON API endpoints
@@ -319,7 +325,10 @@ class SahamVisionRefactorTest extends TestCase
         foreach ($jsonEndpoints as $endpoint) {
             $response = $this->getJson($endpoint);
             $response->assertStatus(200);
-            $this->assertStringNotContainsString($fakeApiKey, (string)$response->getContent());
+            $content = (string)$response->getContent();
+            $this->assertStringNotContainsString($fakeApiKey, $content);
+            $this->assertStringNotContainsString($fakeBybitKey, $content);
+            $this->assertStringNotContainsString($fakeBybitSecret, $content);
         }
     }
 
@@ -345,5 +354,52 @@ class SahamVisionRefactorTest extends TestCase
         $this->assertEquals('Simulasi', $quote['badge_label']);
         $this->assertIsNumeric($quote['price']);
         $this->assertGreaterThan(0, $quote['price']);
+    }
+
+    /**
+     * 8. BybitService mem-parse ticker dan fallback saat error.
+     */
+    public function test_bybit_service_parses_ticker_and_falls_back_gracefully(): void
+    {
+        Http::fake(function (\Illuminate\Http\Client\Request $request) {
+            if (str_contains($request->url(), 'symbol=EURUSD')) {
+                return Http::response([
+                    'retCode' => 0,
+                    'retMsg'  => 'OK',
+                    'result'  => [
+                        'category' => 'linear',
+                        'list'     => [
+                            [
+                                'symbol'       => 'EURUSD',
+                                'lastPrice'    => '1.08550',
+                                'prevPrice24h' => '1.08000',
+                                'price24hPcnt' => '0.00509',
+                                'highPrice24h' => '1.08900',
+                                'lowPrice24h'  => '1.07900',
+                                'bid1Price'    => '1.08540',
+                                'ask1Price'    => '1.08560',
+                            ],
+                        ],
+                    ],
+                ], 200);
+            }
+
+            return Http::response(['retCode' => 10001, 'retMsg' => 'error'], 500);
+        });
+
+        $service = app(\App\Services\BybitService::class);
+        $quote = $service->quote('EURUSD');
+
+        $this->assertNotNull($quote);
+        $this->assertEquals('EURUSD', $quote['symbol']);
+        $this->assertEquals(1.0855, $quote['price']);
+        $this->assertEquals(1.0854, $quote['bid']);
+        $this->assertEquals(1.0856, $quote['ask']);
+        $this->assertEquals(2.0, $quote['spread']); // (1.08560 - 1.08540) / 0.0001 = 2.0 pips
+
+        // Test fallback saat network / HTTP error
+        \Illuminate\Support\Facades\Cache::forget('bybit_quote_GBPUSD');
+        $quoteFail = $service->quote('GBPUSD');
+        $this->assertNull($quoteFail);
     }
 }

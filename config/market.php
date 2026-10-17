@@ -9,7 +9,63 @@ return [
 
     'as_of'       => '2026-10-16 15:50 Asia/Jakarta',
     'session'     => 'Penutupan Jumat 16 Okt 2026',
-    'market_open' => false,   // Sabtu 17 Okt — pasar tutup
+    'timezone'    => 'Asia/Jakarta',
+
+    /* ------------------------------------------------------------------ */
+    /* Hari Libur Bursa & Sesi Perdagangan BEI                             */
+    /* ------------------------------------------------------------------ */
+    'holidays' => [
+        '2026-01-01', // Tahun Baru 2026 Masehi
+        '2026-01-16', // Isra Mikraj
+        '2026-02-17', // Tahun Baru Imlek 2577 Kongzili
+        '2026-03-20', // Hari Suci Nyepi
+        '2026-03-23', // Cuti Bersama Idul Fitri
+        '2026-03-24', // Hari Raya Idul Fitri 1447 H
+        '2026-04-03', // Wafat Isa Almasih
+        '2026-05-01', // Hari Buruh Internasional
+        '2026-05-14', // Kenaikan Isa Almasih
+        '2026-05-31', // Hari Raya Waisak
+        '2026-06-01', // Hari Lahir Pancasila
+        '2026-06-16', // Tahun Baru Islam 1448 H
+        '2026-08-17', // Hari Kemerdekaan Republik Indonesia
+        '2026-08-25', // Maulid Nabi Muhammad SAW
+        '2026-12-25', // Hari Raya Natal
+    ],
+
+    'trading_sessions' => [
+        'mon_thu' => [
+            'session_1' => ['start' => '09:00', 'end' => '12:00'],
+            'session_2' => ['start' => '13:30', 'end' => '15:49'],
+        ],
+        'friday' => [
+            'session_1' => ['start' => '09:00', 'end' => '11:30'],
+            'session_2' => ['start' => '14:00', 'end' => '15:49'],
+        ],
+    ],
+
+    // Dihitung dinamis berdasar jam Asia/Jakarta, hari kerja, & libur bursa
+    'market_open' => (function () {
+        $tz = 'Asia/Jakarta';
+        $now = \Carbon\Carbon::now($tz);
+        $dow = $now->dayOfWeek;
+        if ($dow === \Carbon\Carbon::SATURDAY || $dow === \Carbon\Carbon::SUNDAY) {
+            return false;
+        }
+        $holidays = [
+            '2026-01-01', '2026-01-16', '2026-02-17', '2026-03-20', '2026-03-23',
+            '2026-03-24', '2026-04-03', '2026-05-01', '2026-05-14', '2026-05-31',
+            '2026-06-01', '2026-06-16', '2026-08-17', '2026-08-25', '2026-12-25',
+        ];
+        if (in_array($now->format('Y-m-d'), $holidays, true)) {
+            return false;
+        }
+        $time = $now->format('H:i');
+        if ($dow === \Carbon\Carbon::FRIDAY) {
+            return ($time >= '09:00' && $time <= '11:30') || ($time >= '14:00' && $time <= '15:49');
+        }
+        return ($time >= '09:00' && $time <= '12:00') || ($time >= '13:30' && $time <= '15:49');
+    })(),
+
     'next_open'   => '2026-10-19',
     'orderbook_levels' => 10,
 
