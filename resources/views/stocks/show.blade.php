@@ -3,19 +3,26 @@
 @section('title', "{$stock->clean_symbol} — Analisa Saham Gaya Stockbit & TradingView | SahamVision Pro")
 
 @section('content')
-<div class="space-y-3" x-data="stockDetailApp({
-    currentPrice: {{ $stock->current_price }},
-    stopLoss: {{ $analysis['stop_loss'] }},
-    targetPrice: {{ $analysis['take_profit_2'] }},
-    currency: '{{ $stock->currency }}',
-    symbol: '{{ $stock->clean_symbol }}',
-    formattedPrice: '{{ $stock->formatted_price }}',
-    changePrice: {{ $stock->change_price }},
-    changePercent: {{ $stock->change_percent }},
-    dataSource: '{{ $stock->data_source ?? "simulated" }}',
-    orderbook: @json($orderbook),
-    candles: @json($candleData)
-})">
+<script>
+    window.__STOCK_DETAIL_CONFIG__ = {
+        currentPrice: {{ (float) ($stock->current_price ?? 0) }},
+        stopLoss: {{ (float) ($analysis['stop_loss'] ?? 0) }},
+        targetPrice: {{ (float) ($analysis['take_profit_2'] ?? 0) }},
+        currency: @json($stock->currency ?? 'IDR'),
+        symbol: @json($stock->clean_symbol),
+        fullSymbol: @json($stock->symbol),
+        name: @json($stock->name),
+        formattedPrice: @json($stock->formatted_price ?? ''),
+        changePrice: {{ (float) ($stock->change_price ?? 0) }},
+        changePercent: {{ (float) ($stock->change_percent ?? 0) }},
+        dataSource: @json($stock->data_source ?? 'simulated'),
+        orderbook: @json($orderbook),
+        candles: @json($candleData),
+        analysis: @json($analysis)
+    };
+</script>
+
+<div class="space-y-3" x-data="stockDetailApp(window.__STOCK_DETAIL_CONFIG__)">
 
     <!-- Stock Header (Stockbit Style) -->
     <div class="bg-surface border border-theme rounded p-3">
@@ -68,11 +75,12 @@
             </div>
         </div>
 
-        <!-- 6 Tabs Navigation (Stockbit Style: Ringkasan, Grafik, Fundamental, Laporan Keuangan, Berita, Aksi Korporasi) -->
+        <!-- 7 Tabs Navigation (Stockbit Style: Ringkasan, Grafik, Analisa, Fundamental, Laporan Keuangan, Berita, Aksi Korporasi) -->
         <div class="flex items-center gap-1 mt-3 pt-2.5 border-t border-theme text-xs overflow-x-auto whitespace-nowrap">
             <template x-for="t in [
                 { id: 'ringkasan', label: 'Ringkasan' },
-                { id: 'grafik', label: 'Grafik' },
+                { id: 'grafik', label: 'Grafik Interaktif' },
+                { id: 'analisa', label: 'Analisa Teknikal & AI' },
                 { id: 'fundamental', label: 'Fundamental' },
                 { id: 'laporan', label: 'Laporan Keuangan' },
                 { id: 'berita', label: 'Berita' },
@@ -219,6 +227,12 @@
                     <div class="text-[11px] text-muted leading-relaxed">
                         {{ $analysis['notes'] }}
                     </div>
+                    <div class="pt-1.5 border-t border-theme/60 flex items-center justify-between text-xs">
+                        <span class="text-muted text-[11px]">Rincian {{ count($analysis['confluence_factors'] ?? []) }} faktor konfluensi terdeteksi</span>
+                        <button @click="activeTab = 'analisa'" class="text-brand hover:underline font-semibold text-[11px] flex items-center gap-1">
+                            <span>Buka Analisa Lengkap</span> &rarr;
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Stockbit Broker Summary (Bandarmologi) -->
@@ -266,12 +280,12 @@
             <!-- Toolbar Timeframe & Indicators -->
             <div class="px-3 py-1.5 border-b border-theme flex flex-wrap items-center justify-between text-xs bg-panel">
                 <div class="flex items-center gap-1 font-mono text-[11px]">
-                    <template x-for="tf in ['1m', '5m', '15m', '1j', '1H', '1M', '1B', '1T']" :key="tf">
+                    <template x-for="tf in timeframes" :key="tf.key">
                         <button 
-                            @click="setTimeframe(tf)" 
-                            :class="timeframe === tf ? 'text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main'"
+                            @click="setTimeframe(tf.key)" 
+                            :class="timeframe === tf.key ? 'text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main'"
                             class="px-1.5 py-0.5 transition-colors"
-                            x-text="tf"
+                            x-text="tf.label"
                         ></button>
                     </template>
                 </div>
@@ -292,18 +306,241 @@
                     <div class="flex items-center gap-2 text-[11px]">
                         <label class="flex items-center gap-1 cursor-pointer text-muted hover:text-main">
                             <input type="checkbox" x-model="showEMA" @change="renderDetailChart()" class="rounded border-theme text-brand">
-                            <span>EMA 20/50</span>
-                        </label>
-                        <label class="flex items-center gap-1 cursor-pointer text-muted hover:text-main">
-                            <input type="checkbox" x-model="showRSI" @change="renderDetailChart()" class="rounded border-theme text-brand">
-                            <span>RSI</span>
+                            <span>EMA 20</span>
                         </label>
                     </div>
                 </div>
             </div>
 
+            <!-- Crosshair OHLC Legend Strip -->
+            <div class="px-3 py-1 bg-surface border-b border-theme text-[11px] font-mono flex items-center gap-4 text-muted tabular-nums">
+                <span>O: <strong class="text-main" x-text="ohlc.open"></strong></span>
+                <span>H: <strong class="text-main" x-text="ohlc.high"></strong></span>
+                <span>L: <strong class="text-main" x-text="ohlc.low"></strong></span>
+                <span>C: <strong class="text-main" x-text="ohlc.close"></strong></span>
+                <span>Vol: <strong class="text-main" x-text="ohlc.volume"></strong></span>
+            </div>
+
             <!-- Chart Canvas Container -->
             <div class="flex-1 w-full h-full relative p-2" id="detailLightweightChartContainer"></div>
+        </div>
+    </div>
+
+    <!-- TAB 3: ANALISA TEKNIKAL & AI (Multi-Factor Confluence & Technical Matrix) -->
+    <div x-show="activeTab === 'analisa'" class="space-y-3" x-cloak>
+        <!-- Signal Summary Card -->
+        <div class="bg-surface border border-theme rounded p-4 space-y-3">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-theme">
+                <div class="flex items-center gap-3">
+                    <span class="px-3 py-1 rounded text-xs font-bold font-mono uppercase {{ str_contains($analysis['signal_type'], 'BUY') ? 'text-up bg-up/10 border border-up/30' : (str_contains($analysis['signal_type'], 'SELL') ? 'text-down bg-down/10 border border-down/30' : 'text-muted bg-panel border-theme') }}">
+                        {{ $analysis['signal_type'] }}
+                    </span>
+                    <div>
+                        <div class="font-semibold text-sm text-main">Sinyal Konfluensi Multi-Faktor SahamVision AI</div>
+                        <div class="text-xs text-muted">Kombinasi analisis indikator teknikal institusional, volume price action, dan aliran dana bandarmologi.</div>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 font-mono text-xs">
+                    <span class="text-muted">Skor Akurasi Konfluensi:</span>
+                    <span class="text-base font-bold {{ $analysis['confidence_score'] >= 75 ? 'text-up' : 'text-main' }}">
+                        {{ $analysis['confidence_score'] }}%
+                    </span>
+                </div>
+            </div>
+
+            <!-- Trade Plan Targets -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono tabular-nums text-xs">
+                <div class="bg-panel p-2.5 rounded border border-theme">
+                    <span class="text-[10px] text-muted uppercase block">Entry Disarankan</span>
+                    <span class="font-bold text-main block mt-1">
+                        {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['entry_price'], 0, ',', '.') : '$' . number_format($analysis['entry_price'], 2) }}
+                    </span>
+                </div>
+                <div class="bg-panel p-2.5 rounded border border-theme">
+                    <span class="text-[10px] text-down uppercase block">Stop Loss (Invalidasi)</span>
+                    <span class="font-bold text-down block mt-1">
+                        {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['stop_loss'], 0, ',', '.') : '$' . number_format($analysis['stop_loss'], 2) }}
+                    </span>
+                </div>
+                <div class="bg-panel p-2.5 rounded border border-theme">
+                    <span class="text-[10px] text-up uppercase block">Target TP 1 (1:1.5)</span>
+                    <span class="font-bold text-up block mt-1">
+                        {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_1'], 0, ',', '.') : '$' . number_format($analysis['take_profit_1'], 2) }}
+                    </span>
+                </div>
+                <div class="bg-panel p-2.5 rounded border border-theme">
+                    <span class="text-[10px] text-up uppercase block">Target TP 2 (1:2.5)</span>
+                    <span class="font-bold text-up block mt-1">
+                        {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_2'], 0, ',', '.') : '$' . number_format($analysis['take_profit_2'], 2) }}
+                    </span>
+                </div>
+                <div class="bg-panel p-2.5 rounded border border-theme">
+                    <span class="text-[10px] text-up uppercase block">Target TP 3 (1:4.0)</span>
+                    <span class="font-bold text-up block mt-1">
+                        {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_3'], 0, ',', '.') : '$' . number_format($analysis['take_profit_3'], 2) }}
+                    </span>
+                </div>
+                <div class="bg-panel p-2.5 rounded border border-theme">
+                    <span class="text-[10px] text-muted uppercase block">Risk:Reward Ratio</span>
+                    <span class="font-bold text-main block mt-1">1 : {{ $analysis['risk_reward_ratio'] }}</span>
+                </div>
+            </div>
+
+            <!-- Notes summary -->
+            <div class="bg-panel/50 border border-theme/60 rounded p-3 text-xs text-muted leading-relaxed flex items-start gap-2">
+                <svg class="w-4 h-4 text-brand shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>{{ $analysis['notes'] }}</span>
+            </div>
+        </div>
+
+        <!-- 2 Columns: Confluence Factors Breakdown (Left) & Technical Indicators Matrix (Right) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            
+            <!-- Confluence Factors List (7 cols) -->
+            <div class="lg:col-span-7 bg-surface border border-theme rounded p-3 space-y-2.5">
+                <div class="flex items-center justify-between border-b border-theme pb-2">
+                    <span class="font-semibold text-xs text-main">Rincian Faktor Konfluensi Terdeteksi</span>
+                    <span class="text-[10px] text-muted font-mono">{{ count($analysis['confluence_factors'] ?? []) }} Faktor Aktif</span>
+                </div>
+
+                <div class="space-y-2">
+                    @forelse($analysis['confluence_factors'] ?? [] as $factor)
+                        <div class="bg-panel p-2.5 rounded border border-theme flex items-start justify-between gap-3 text-xs">
+                            <div class="space-y-1">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-[10px] px-1.5 py-0.2 rounded font-mono uppercase bg-main text-muted border border-theme">
+                                        {{ $factor['category'] ?? 'Analisa' }}
+                                    </span>
+                                    <span class="font-semibold text-main">{{ $factor['name'] }}</span>
+                                </div>
+                                <div class="text-[11px] text-muted leading-relaxed">
+                                    {{ $factor['detail'] }}
+                                </div>
+                            </div>
+                            <div class="shrink-0 text-right">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase {{ ($factor['impact'] ?? '') === 'BULLISH' || ($factor['impact'] ?? '') === 'STRONG_BULLISH' ? 'text-up bg-up/10 border border-up/20' : (($factor['impact'] ?? '') === 'BEARISH' || ($factor['impact'] ?? '') === 'STRONG_BEARISH' ? 'text-down bg-down/10 border border-down/20' : 'text-muted bg-panel border border-theme') }}">
+                                    {{ $factor['badge'] ?? $factor['impact'] }}
+                                </span>
+                            </div>
+                        </div>
+                    @empty
+                        <div class="p-4 text-center text-muted text-xs">
+                            Belum ada faktor konfluensi dominan terdeteksi pada rentang harga saat ini.
+                        </div>
+                    @endforelse
+                </div>
+            </div>
+
+            <!-- Technical Indicators Matrix (5 cols) -->
+            <div class="lg:col-span-5 space-y-3">
+                <!-- Indikator Kunci -->
+                <div class="bg-surface border border-theme rounded p-3 space-y-2">
+                    <div class="border-b border-theme pb-1.5 font-semibold text-xs text-main">
+                        Matriks Indikator Teknikal (1D)
+                    </div>
+
+                    <div class="space-y-1.5 text-xs font-mono tabular-nums">
+                        @php
+                            $ind = $analysis['indicators'] ?? [];
+                            $rsi = $ind['rsi'] ?? 50;
+                            $ema20 = $ind['ema20'] ?? 0;
+                            $ema50 = $ind['ema50'] ?? 0;
+                            $ema200 = $ind['ema200'] ?? 0;
+                            $stochK = $ind['stoch_k'] ?? 50;
+                            $stochD = $ind['stoch_d'] ?? 50;
+                            $relVol = $ind['relative_volume'] ?? 1.0;
+                        @endphp
+
+                        <div class="flex items-center justify-between p-2 rounded bg-panel border border-theme">
+                            <span class="text-muted">RSI (14 Periode)</span>
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-main">{{ round($rsi, 1) }}</span>
+                                <span class="text-[10px] px-1.5 py-0.2 rounded font-semibold {{ $rsi >= 70 ? 'text-down bg-down/10' : ($rsi <= 30 ? 'text-up bg-up/10' : 'text-muted bg-main') }}">
+                                    {{ $rsi >= 70 ? 'Overbought' : ($rsi <= 30 ? 'Oversold' : 'Netral') }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between p-2 rounded bg-panel border border-theme">
+                            <span class="text-muted">Stochastic (14, 3)</span>
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-main">%K {{ round($stochK, 1) }} / %D {{ round($stochD, 1) }}</span>
+                                <span class="text-[10px] px-1.5 py-0.2 rounded font-semibold {{ $stochK > $stochD ? 'text-up bg-up/10' : 'text-down bg-down/10' }}">
+                                    {{ $stochK > $stochD ? 'Bullish Cross' : 'Bearish Cross' }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between p-2 rounded bg-panel border border-theme">
+                            <span class="text-muted">EMA Ribbon (20 / 50 / 200)</span>
+                            <div class="text-right">
+                                <div class="font-bold text-main text-[11px]">{{ number_format($ema20, 0, ',', '.') }} / {{ number_format($ema50, 0, ',', '.') }} / {{ number_format($ema200, 0, ',', '.') }}</div>
+                                <span class="text-[10px] font-semibold {{ ($stock->current_price > $ema200) ? 'text-up' : 'text-down' }}">
+                                    {{ ($stock->current_price > $ema200) ? 'Diatas EMA 200 (Bullish)' : 'Dibawah EMA 200 (Bearish)' }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between p-2 rounded bg-panel border border-theme">
+                            <span class="text-muted">Relative Volume (RVOL)</span>
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-main">{{ $relVol }}x</span>
+                                <span class="text-[10px] px-1.5 py-0.2 rounded font-semibold {{ $relVol >= 1.5 ? 'text-up bg-up/10' : 'text-muted bg-main' }}">
+                                    {{ $relVol >= 1.5 ? 'Volume Spike' : 'Volume Normal' }}
+                                </span>
+                            </div>
+                        </div>
+
+                        @if(!empty($ind['bollinger']))
+                            <div class="flex items-center justify-between p-2 rounded bg-panel border border-theme">
+                                <span class="text-muted">Bollinger Bands (20, 2)</span>
+                                <div class="text-right">
+                                    <div class="text-[11px] font-bold text-main">
+                                        {{ number_format($ind['bollinger']['upper'] ?? 0, 0, ',', '.') }} - {{ number_format($ind['bollinger']['lower'] ?? 0, 0, ',', '.') }}
+                                    </div>
+                                    <span class="text-[10px] font-semibold {{ !empty($ind['bollinger']['is_squeeze']) ? 'text-brand' : 'text-muted' }}">
+                                        {{ !empty($ind['bollinger']['is_squeeze']) ? 'Pita Menyempit (Squeeze)' : 'Pita Standar' }}
+                                    </span>
+                                </div>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+
+                <!-- Pivot Points & Support Resistance -->
+                @if(!empty($ind['pivots']))
+                    <div class="bg-surface border border-theme rounded p-3 space-y-2">
+                        <div class="border-b border-theme pb-1.5 font-semibold text-xs text-main">
+                            Level Pivot &amp; Support / Resistance Klasik
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2 text-xs font-mono tabular-nums">
+                            <div class="bg-panel p-2 rounded border border-theme">
+                                <span class="text-[10px] text-down uppercase block">Resistance 2 (R2)</span>
+                                <span class="font-bold text-down block mt-0.5">{{ number_format($ind['pivots']['r2'] ?? 0, 0, ',', '.') }}</span>
+                            </div>
+                            <div class="bg-panel p-2 rounded border border-theme">
+                                <span class="text-[10px] text-down uppercase block">Resistance 1 (R1)</span>
+                                <span class="font-bold text-down block mt-0.5">{{ number_format($ind['pivots']['r1'] ?? 0, 0, ',', '.') }}</span>
+                            </div>
+                            <div class="bg-panel p-2 rounded border border-theme col-span-2">
+                                <span class="text-[10px] text-brand uppercase block">Pivot Point Utama (P)</span>
+                                <span class="font-bold text-brand block mt-0.5">{{ number_format($ind['pivots']['pivot'] ?? 0, 0, ',', '.') }}</span>
+                            </div>
+                            <div class="bg-panel p-2 rounded border border-theme">
+                                <span class="text-[10px] text-up uppercase block">Support 1 (S1)</span>
+                                <span class="font-bold text-up block mt-0.5">{{ number_format($ind['pivots']['s1'] ?? 0, 0, ',', '.') }}</span>
+                            </div>
+                            <div class="bg-panel p-2 rounded border border-theme">
+                                <span class="text-[10px] text-up uppercase block">Support 2 (S2)</span>
+                                <span class="font-bold text-up block mt-0.5">{{ number_format($ind['pivots']['s2'] ?? 0, 0, ',', '.') }}</span>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+            </div>
         </div>
     </div>
 
@@ -580,12 +817,24 @@
 <script>
     function stockDetailApp(config) {
         config = config || {};
+        const urlParams = new URLSearchParams(window.location.search);
+        const initialTab = urlParams.get('tab') || 'ringkasan';
+
         return {
-            activeTab: 'ringkasan',
+            activeTab: initialTab,
             timeframe: '1H',
+            timeframes: [
+                { key: '1m', label: '1m' },
+                { key: '5m', label: '5m' },
+                { key: '15m', label: '15m' },
+                { key: '1j', label: '1j' },
+                { key: '1H', label: '1H' },
+                { key: '1M', label: '1M' },
+                { key: '1B', label: '1B' },
+                { key: '1T', label: '1T' }
+            ],
             chartType: 'candlestick',
             showEMA: true,
-            showRSI: false,
             openOrderModal: false,
             symbol: config.symbol || '',
             currentPrice: Number(config.currentPrice || 0),
@@ -597,21 +846,46 @@
             targetPrice: Number(config.targetPrice || 0),
             currency: config.currency || 'IDR',
             ob: config.orderbook || { bids: [], offers: [], total_bid_lot: 0, total_offer_lot: 0, bid_pressure_percent: 50, offer_pressure_percent: 50, status: 'Normal' },
-            candleData: config.candles || [],
+            candleData: Array.isArray(config.candles) ? config.candles : [],
             chartInstance: null,
             candleSeries: null,
             volumeSeries: null,
             emaSeries: null,
+            resizeObserver: null,
             pollTimer: null,
+            ohlc: {
+                open: '-',
+                high: '-',
+                low: '-',
+                close: '-',
+                volume: '-'
+            },
 
             init() {
                 this.$watch('activeTab', (val) => {
                     if (val === 'grafik') {
                         this.$nextTick(() => {
-                            this.initDetailChart();
+                            if (!this.chartInstance) {
+                                this.initDetailChart();
+                            } else {
+                                const container = document.getElementById('detailLightweightChartContainer');
+                                if (container) {
+                                    this.chartInstance.applyOptions({
+                                        width: container.clientWidth,
+                                        height: container.clientHeight || 580
+                                    });
+                                    this.chartInstance.timeScale().fitContent();
+                                }
+                            }
                         });
                     }
                 });
+
+                if (this.activeTab === 'grafik') {
+                    this.$nextTick(() => {
+                        this.initDetailChart();
+                    });
+                }
 
                 // Periodic live quotes & orderbook polling every 10s for real-time tracking
                 this.pollTimer = setInterval(() => {
@@ -638,12 +912,29 @@
 
                 window.addEventListener('resize', () => {
                     const container = document.getElementById('detailLightweightChartContainer');
-                    if (this.chartInstance && container) {
+                    if (this.chartInstance && container && container.clientWidth > 0) {
                         this.chartInstance.applyOptions({
                             width: container.clientWidth
                         });
                     }
                 });
+            },
+
+            updateOhlcDisplay(item) {
+                if (!item) return;
+                const fmt = (v) => {
+                    if (v === undefined || v === null || isNaN(v)) return '-';
+                    return this.currency === 'IDR'
+                        ? 'Rp ' + Number(v).toLocaleString('id-ID')
+                        : '$' + Number(v).toFixed(2);
+                };
+                this.ohlc.open = fmt(item.open ?? item.value);
+                this.ohlc.high = fmt(item.high ?? item.value);
+                this.ohlc.low = fmt(item.low ?? item.value);
+                this.ohlc.close = fmt(item.close ?? item.value);
+                this.ohlc.volume = item.volume !== undefined && item.volume !== null
+                    ? Number(item.volume).toLocaleString('id-ID')
+                    : '-';
             },
 
             async fetchLiveQuote() {
@@ -688,9 +979,10 @@
             async fetchCandles() {
                 if (!this.symbol) return;
                 try {
-                    const res = await fetch(`/api/v1/candles/${this.symbol}?timeframe=${encodeURIComponent(this.timeframe)}`);
+                    const res = await fetch(`/api/v1/candles/${this.symbol}?tf=${encodeURIComponent(this.timeframe)}`);
                     if (!res.ok) return;
-                    const candles = await res.json();
+                    const json = await res.json();
+                    const candles = json.data || (Array.isArray(json) ? json : []);
                     if (Array.isArray(candles) && candles.length > 0) {
                         this.candleData = candles;
                         if (this.chartInstance) {
@@ -709,9 +1001,12 @@
                 container.innerHTML = '';
                 const isDark = document.documentElement.classList.contains('dark');
 
+                const width = container.clientWidth || 800;
+                const height = container.clientHeight || 580;
+
                 this.chartInstance = LightweightCharts.createChart(container, {
-                    width: container.clientWidth,
-                    height: container.clientHeight || 580,
+                    width: width,
+                    height: height,
                     layout: {
                         background: { color: isDark ? '#1E222D' : '#F8F9FD' },
                         textColor: '#787B86',
@@ -734,6 +1029,20 @@
                     }
                 });
 
+                if (window.ResizeObserver) {
+                    this.resizeObserver = new ResizeObserver(entries => {
+                        for (let entry of entries) {
+                            if (entry.contentRect.width > 0 && this.chartInstance) {
+                                this.chartInstance.applyOptions({
+                                    width: entry.contentRect.width,
+                                    height: entry.contentRect.height || 580
+                                });
+                            }
+                        }
+                    });
+                    this.resizeObserver.observe(container);
+                }
+
                 this.renderDetailChart();
             },
 
@@ -753,24 +1062,54 @@
                     this.emaSeries = null;
                 }
 
-                const rawCandles = (this.candleData && this.candleData.length > 0) ? this.candleData : @json($candleData);
+                const rawCandles = (Array.isArray(this.candleData) && this.candleData.length > 0)
+                    ? this.candleData
+                    : [];
+
+                if (rawCandles.length === 0) return;
+
+                // Deduplicate and sort strictly ascending by time
+                const seen = new Set();
+                const sorted = [];
+                for (const c of rawCandles) {
+                    if (!c || c.time === undefined || c.time === null) continue;
+                    if (!seen.has(c.time)) {
+                        seen.add(c.time);
+                        sorted.push(c);
+                    }
+                }
+
+                sorted.sort((a, b) => {
+                    if (typeof a.time === 'number' && typeof b.time === 'number') {
+                        return a.time - b.time;
+                    }
+                    return String(a.time).localeCompare(String(b.time));
+                });
+
                 const data = [];
                 const volData = [];
                 const emaData = [];
-                let ema = rawCandles[0] ? rawCandles[0].close : 1000;
+                let ema = sorted[0] ? Number(sorted[0].close || 0) : 1000;
 
-                rawCandles.forEach(c => {
-                    data.push({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close });
+                sorted.forEach(c => {
+                    const open = Number(c.open || 0);
+                    const high = Number(c.high || 0);
+                    const low = Number(c.low || 0);
+                    const close = Number(c.close || 0);
+                    const vol = Number(c.volume || 0);
+
+                    data.push({ time: c.time, open, high, low, close });
                     volData.push({
                         time: c.time,
-                        value: c.volume,
-                        color: c.close >= c.open ? 'rgba(8, 153, 129, 0.25)' : 'rgba(242, 54, 69, 0.25)'
+                        value: vol,
+                        color: close >= open ? 'rgba(8, 153, 129, 0.25)' : 'rgba(242, 54, 69, 0.25)'
                     });
-                    ema = (c.close * 0.1) + (ema * 0.9);
+
+                    ema = (close * 0.1) + (ema * 0.9);
                     emaData.push({ time: c.time, value: Math.round(ema) });
                 });
 
-                // Volume
+                // Volume Series
                 this.volumeSeries = this.chartInstance.addHistogramSeries({
                     priceFormat: { type: 'volume' },
                     priceScaleId: '',
@@ -780,7 +1119,7 @@
                 });
                 this.volumeSeries.setData(volData);
 
-                // Chart Type
+                // Main Price Series
                 if (this.chartType === 'candlestick') {
                     this.candleSeries = this.chartInstance.addCandlestickSeries({
                         upColor: '#089981',
@@ -804,6 +1143,7 @@
                     this.candleSeries.setData(data.map(d => ({ time: d.time, value: d.close })));
                 }
 
+                // Optional EMA 20
                 if (this.showEMA) {
                     this.emaSeries = this.chartInstance.addLineSeries({
                         color: '#089981',
@@ -812,6 +1152,23 @@
                     });
                     this.emaSeries.setData(emaData);
                 }
+
+                // Crosshair OHLC Tracker
+                const lastCandle = sorted[sorted.length - 1];
+                this.updateOhlcDisplay(lastCandle);
+
+                this.chartInstance.subscribeCrosshairMove((param) => {
+                    if (!param || !param.time || !param.seriesData || !this.candleSeries) {
+                        this.updateOhlcDisplay(lastCandle);
+                        return;
+                    }
+                    const point = param.seriesData.get(this.candleSeries);
+                    if (point) {
+                        this.updateOhlcDisplay(point);
+                    }
+                });
+
+                this.chartInstance.timeScale().fitContent();
             }
         }
     }

@@ -7,6 +7,8 @@ use App\Models\Stock;
 use App\Models\Signal;
 use App\Services\ConfluenceSignalEngine;
 use App\Services\BandarmologiService;
+use App\Services\StockDataService;
+use App\Services\YahooFinanceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -14,13 +16,19 @@ class StockApiController extends Controller
 {
     protected ConfluenceSignalEngine $confluenceEngine;
     protected BandarmologiService $bandarmologiService;
+    protected StockDataService $stockService;
+    protected YahooFinanceService $yahooService;
 
     public function __construct(
         ConfluenceSignalEngine $confluenceEngine,
-        BandarmologiService $bandarmologiService
+        BandarmologiService $bandarmologiService,
+        StockDataService $stockService,
+        YahooFinanceService $yahooService
     ) {
         $this->confluenceEngine = $confluenceEngine;
         $this->bandarmologiService = $bandarmologiService;
+        $this->stockService = $stockService;
+        $this->yahooService = $yahooService;
     }
 
     public function overview(): JsonResponse
@@ -71,16 +79,44 @@ class StockApiController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Stock not found'], 404);
         }
 
-        $analysis = $this->confluenceEngine->analyze($stock);
-        $bandarmologi = $this->bandarmologiService->analyzeFlow($stock);
+        $cacheKey = 'api_stock_show_' . md5($stock->symbol);
+        $payload = \Illuminate\Support\Facades\Cache::remember($cacheKey, 60, function () use ($stock) {
+            $candleData = [];
+            $yfCandles = $this->yahooService->getCandles($stock->symbol, '1D');
+            if (count($yfCandles) >= 30) {
+                $candleData = $yfCandles;
+            } else {
+                $historical = $stock->historicalPrices()->orderBy('date', 'asc')->take(120)->get();
+                if ($historical->isNotEmpty() && $historical->count() >= 30) {
+                    $candleData = $historical->map(function ($p) {
+                        return [
+                            'time'   => $p->date->format('Y-m-d'),
+                            'open'   => (float) $p->open,
+                            'high'   => (float) $p->high,
+                            'low'    => (float) $p->low,
+                            'close'  => (float) $p->close,
+                            'volume' => (int) $p->volume,
+                        ];
+                    })->toArray();
+                } else {
+                    $candleData = $this->stockService->getCandlesForApi($stock, '1D');
+                }
+            }
+
+            $analysis = $this->confluenceEngine->analyze($stock, $candleData);
+            $bandarmologi = $this->bandarmologiService->analyzeFlow($stock, $candleData);
+
+            return [
+                'stock' => $stock,
+                'analysis' => $analysis,
+                'confluence_analysis' => $analysis,
+                'bandarmologi' => $bandarmologi,
+            ];
+        });
 
         return response()->json([
             'status' => 'success',
-            'data' => [
-                'stock' => $stock,
-                'confluence_analysis' => $analysis,
-                'bandarmologi' => $bandarmologi,
-            ]
+            'data' => $payload
         ]);
     }
 

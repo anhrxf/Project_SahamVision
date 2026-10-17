@@ -36,7 +36,7 @@ class YahooFinanceService
                 $resp = Http::withHeaders([
                     'User-Agent' => 'Mozilla/5.0 (compatible; SahamVision/1.0)',
                     'Accept'     => 'application/json',
-                ])->timeout(12)->get(self::BASE . '/v8/finance/chart/' . $yfSymbol, [
+                ])->timeout(3)->get(self::BASE . '/v8/finance/chart/' . $yfSymbol, [
                     'interval' => '1d',
                     'range'    => '1d',
                 ]);
@@ -95,7 +95,7 @@ class YahooFinanceService
                                 'User-Agent' => 'Mozilla/5.0 (compatible; SahamVision/1.0)',
                                 'Accept'     => 'application/json',
                             ])
-                            ->timeout(12)
+                            ->timeout(4)
                             ->get(self::BASE . '/v8/finance/chart/' . $yf, [
                                 'interval' => '1d',
                                 'range'    => '1d',
@@ -130,22 +130,22 @@ class YahooFinanceService
 
     /**
      * Ambil candle OHLCV.
-     * $tf: '1D', '1W', '1M'
+     * $tf: '1m', '5m', '15m', '60m', '1j', '1H', '1D', '1W', '1M', '1B', '1T'
      * Return array candle [['time','open','high','low','close','volume'], ...]
      */
     public function getCandles(string $symbol, string $tf = '1D'): array
     {
         $yfSymbol  = $this->toYfSymbol($symbol);
-        [$interval, $range] = $this->tfToIntervalRange($tf);
+        [$interval, $range, $isDailyOrLonger] = $this->tfToIntervalRange($tf);
         $cacheKey  = 'yf_candle_' . md5($yfSymbol . $tf);
-        $cacheTime = ($tf === '1D') ? 900 : 3600;
+        $cacheTime = ! $isDailyOrLonger ? 120 : (($interval === '1d') ? 900 : 3600);
 
-        return Cache::remember($cacheKey, $cacheTime, function () use ($yfSymbol, $interval, $range, $symbol) {
+        return Cache::remember($cacheKey, $cacheTime, function () use ($yfSymbol, $interval, $range, $isDailyOrLonger, $symbol) {
             try {
                 $resp = Http::withHeaders([
                     'User-Agent' => 'Mozilla/5.0 (compatible; SahamVision/1.0)',
                     'Accept'     => 'application/json',
-                ])->timeout(20)->get(self::BASE . '/v8/finance/chart/' . $yfSymbol, [
+                ])->timeout(4)->get(self::BASE . '/v8/finance/chart/' . $yfSymbol, [
                     'interval' => $interval,
                     'range'    => $range,
                 ]);
@@ -153,7 +153,7 @@ class YahooFinanceService
                 if (! $resp->successful()) return [];
 
                 $data = $resp->json();
-                return $this->parseCandles($data);
+                return $this->parseCandles($data, $isDailyOrLonger);
 
             } catch (\Throwable $e) {
                 Log::warning("YahooFinance getCandles [{$symbol}]: " . $e->getMessage());
@@ -253,7 +253,7 @@ class YahooFinanceService
     // ─────────────────────────────────────────────────────────────
     // Parse respons chart Yahoo Finance → array candle
     // ─────────────────────────────────────────────────────────────
-    private function parseCandles(array $data): array
+    private function parseCandles(array $data, bool $isDailyOrLonger = true): array
     {
         $result = $data['chart']['result'][0] ?? null;
         if (! $result) return [];
@@ -268,12 +268,17 @@ class YahooFinanceService
         $volumes = $ohlcv['volume'] ?? [];
 
         $candles = [];
+        $seen = [];
         foreach ($timestamps as $i => $ts) {
             $close = (float) ($closes[$i] ?? 0);
             if ($close <= 0) continue;
 
+            $timeVal = $isDailyOrLonger ? date('Y-m-d', $ts) : (int) $ts;
+            if (isset($seen[$timeVal])) continue;
+            $seen[$timeVal] = true;
+
             $candles[] = [
-                'time'   => date('Y-m-d', $ts),
+                'time'   => $timeVal,
                 'open'   => (float) ($opens[$i]   ?? $close),
                 'high'   => (float) ($highs[$i]   ?? $close),
                 'low'    => (float) ($lows[$i]    ?? $close),
@@ -283,7 +288,11 @@ class YahooFinanceService
         }
 
         // Pastikan urutan dari lama ke baru
-        usort($candles, fn($a, $b) => strcmp($a['time'], $b['time']));
+        usort($candles, function($a, $b) {
+            return is_numeric($a['time']) && is_numeric($b['time'])
+                ? ($a['time'] <=> $b['time'])
+                : strcmp((string)$a['time'], (string)$b['time']);
+        });
 
         return $candles;
     }
@@ -291,12 +300,24 @@ class YahooFinanceService
     // ─────────────────────────────────────────────────────────────
     // Konversi timeframe → interval & range Yahoo Finance
     // ─────────────────────────────────────────────────────────────
-    private function tfToIntervalRange(string $tf): array
+    public function tfToIntervalRange(string $tf): array
     {
-        return match (strtoupper($tf)) {
-            '1W'    => ['1wk', '5y'],
-            '1M'    => ['1mo', '10y'],
-            default => ['1d',  '1y'],   // 1D: 1 tahun ~252 candle
+        $normalized = trim($tf);
+        $upper = strtoupper($normalized);
+
+        return match ($upper) {
+            '1M'                  => ($normalized === '1m') ? ['1m', '1d', false] : ['1wk', '2y', true],
+            '1MIN'                => ['1m', '1d', false],
+            '5M', '5MIN'          => ['5m', '5d', false],
+            '15M', '15MIN'        => ['15m', '5d', false],
+            '30M', '30MIN'        => ['30m', '1mo', false],
+            '1J', '60M', '1HOUR'  => ['60m', '1mo', false],
+            '1H'                  => ($normalized === '1h') ? ['60m', '1mo', false] : ['1d', '1y', true],
+            '1D', 'DAILY'         => ['1d', '1y', true],
+            '1W', '1WK', 'WEEKLY' => ['1wk', '5y', true],
+            '1B', '1MO', 'MONTHLY'=> ['1mo', '10y', true],
+            '1T', '1Y', 'YEARLY'  => ['1mo', '5y', true],
+            default               => ['1d', '1y', true],
         };
     }
 }

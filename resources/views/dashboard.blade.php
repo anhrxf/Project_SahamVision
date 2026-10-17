@@ -209,11 +209,15 @@
                 <button @click="rightTab = 'orderbook'" :class="rightTab === 'orderbook' ? 'text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main'" class="pb-1 transition-colors">
                     Order Book
                 </button>
+                <button @click="rightTab = 'analisa'; if (!analysisData || analysisSymbol !== selectedSymbol) fetchAnalysis(selectedSymbol)" :class="rightTab === 'analisa' ? 'text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main'" class="pb-1 transition-colors flex items-center gap-1">
+                    <span>Analisa AI</span>
+                    <span class="text-[9px] px-1 py-0.2 rounded bg-brand/20 text-brand font-mono font-bold">PRO</span>
+                </button>
                 <button @click="rightTab = 'fundamental'" :class="rightTab === 'fundamental' ? 'text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main'" class="pb-1 transition-colors">
                     Fundamental
                 </button>
                 <button @click="rightTab = 'trades'" :class="rightTab === 'trades' ? 'text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main'" class="pb-1 transition-colors flex items-center gap-1">
-                    <span>Running Trade</span>
+                    <span>Trades</span>
                     <span class="h-1.5 w-1.5 rounded-full bg-up animate-pulse"></span>
                 </button>
             </div>
@@ -261,6 +265,80 @@
                     <a href="{{ route('paper-trading.index') }}" class="w-full block text-center py-1.5 rounded bg-brand hover:bg-brand-hover text-white text-xs font-semibold transition-colors">
                         Simulasi Order Beli / Jual
                     </a>
+                </div>
+            </div>
+
+            <!-- Analisa AI Tab -->
+            <div x-show="rightTab === 'analisa'" class="flex-1 overflow-y-auto p-3 space-y-3 text-xs" x-cloak>
+                <div x-show="analysisLoading" class="py-12 text-center text-muted space-y-2">
+                    <svg class="animate-spin h-6 w-6 text-brand mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                    </svg>
+                    <div class="text-[11px]">Menganalisis sinyal konfluensi <span x-text="selectedSymbol"></span>...</div>
+                </div>
+
+                <div x-show="!analysisLoading && analysisData" class="space-y-3">
+                    <!-- Signal Banner -->
+                    <div class="p-2.5 rounded border border-theme bg-panel space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase"
+                                  :class="analysisData && analysisData.signal_type && analysisData.signal_type.includes('BUY') ? 'text-up bg-up/10 border border-up/30' : (analysisData && analysisData.signal_type && analysisData.signal_type.includes('SELL') ? 'text-down bg-down/10 border border-down/30' : 'text-muted bg-panel border-theme')"
+                                  x-text="analysisData?.signal_type || 'NETRAL'"></span>
+                            <div class="text-[11px] font-mono">
+                                <span class="text-muted">Akurasi: </span>
+                                <strong class="text-main" x-text="(analysisData?.confidence_score || 0) + '%'"></strong>
+                            </div>
+                        </div>
+                        <p class="text-[11px] text-muted leading-relaxed" x-text="analysisData?.notes || ''"></p>
+                    </div>
+
+                    <!-- Target Levels -->
+                    <div class="grid grid-cols-2 gap-1.5 font-mono text-[11px] tabular-nums">
+                        <div class="bg-panel p-2 rounded border border-theme">
+                            <span class="text-[9px] text-muted uppercase block">Entry</span>
+                            <span class="font-bold text-main" x-text="'Rp ' + Number(analysisData?.entry_price || 0).toLocaleString('id-ID')"></span>
+                        </div>
+                        <div class="bg-panel p-2 rounded border border-theme">
+                            <span class="text-[9px] text-down uppercase block">Stop Loss</span>
+                            <span class="font-bold text-down" x-text="'Rp ' + Number(analysisData?.stop_loss || 0).toLocaleString('id-ID')"></span>
+                        </div>
+                        <div class="bg-panel p-2 rounded border border-theme">
+                            <span class="text-[9px] text-up uppercase block">Target TP1</span>
+                            <span class="font-bold text-up" x-text="'Rp ' + Number(analysisData?.take_profit_1 || 0).toLocaleString('id-ID')"></span>
+                        </div>
+                        <div class="bg-panel p-2 rounded border border-theme">
+                            <span class="text-[9px] text-muted uppercase block">Risk:Reward</span>
+                            <span class="font-bold text-main" x-text="'1 : ' + (analysisData?.risk_reward_ratio || 0)"></span>
+                        </div>
+                    </div>
+
+                    <!-- Confluence Factors -->
+                    <div class="space-y-1.5">
+                        <div class="text-[10px] font-semibold text-muted uppercase">Faktor Konfluensi</div>
+                        <template x-for="(factor, fIdx) in (analysisData?.confluence_factors || [])" :key="fIdx">
+                            <div class="p-2 rounded bg-panel border border-theme/70 space-y-0.5">
+                                <div class="flex items-center justify-between text-[11px]">
+                                    <span class="font-semibold text-main" x-text="factor.name"></span>
+                                    <span class="text-[9px] font-mono px-1 py-0.2 rounded"
+                                          :class="factor.impact && factor.impact.includes('BULLISH') ? 'text-up bg-up/10' : (factor.impact && factor.impact.includes('BEARISH') ? 'text-down bg-down/10' : 'text-muted bg-main')"
+                                          x-text="factor.badge || factor.impact"></span>
+                                </div>
+                                <div class="text-[10px] text-muted leading-tight" x-text="factor.detail"></div>
+                            </div>
+                        </template>
+                    </div>
+
+                    <!-- Deep Analysis Link -->
+                    <div class="pt-2 border-t border-theme">
+                        <a :href="'/stocks/' + selectedSymbol + '?tab=analisa'" class="w-full block text-center py-1.5 rounded bg-brand/10 hover:bg-brand/20 text-brand border border-brand/30 text-xs font-semibold transition-colors">
+                            Buka Analisa Lengkap &amp; Matriks Teknikal &rarr;
+                        </a>
+                    </div>
+                </div>
+
+                <div x-show="!analysisLoading && !analysisData" class="py-12 text-center text-muted text-xs">
+                    Pilih saham untuk melihat analisa AI.
                 </div>
             </div>
 
@@ -349,10 +427,13 @@
             selectedChangePct: {{ $tickers->first()?->change_percent ?? 0 }},
             selectedFormattedPrice: '{{ $tickers->first()?->formatted_price ?? "Rp 0" }}',
             selectedDataSource: '{{ $tickers->first()?->data_source ?? "simulated" }}',
-            timeframe: '1D',
+            timeframe: '1H',
             chartType: 'candlestick',
             showEMA: false,
             rightTab: 'orderbook',
+            analysisData: null,
+            analysisSymbol: null,
+            analysisLoading: false,
             sortCol: 'symbol',
             sortDir: 1,
             allStocks: @json($allWatchlist).map(s => ({
@@ -460,6 +541,27 @@
                 this.loadOrderbook();
                 this.renderChart();
                 this.fetchLiveQuote(symbol);
+                if (this.rightTab === 'analisa') {
+                    this.fetchAnalysis(symbol);
+                }
+            },
+
+            async fetchAnalysis(symbol) {
+                if (!symbol) return;
+                this.analysisLoading = true;
+                this.analysisSymbol = symbol;
+                try {
+                    const res = await fetch(`/api/v1/stocks/${encodeURIComponent(symbol)}`);
+                    if (!res.ok) throw new Error('API error');
+                    const json = await res.json();
+                    if (json.status === 'success' && json.data) {
+                        this.analysisData = json.data.confluence_analysis || json.data.analysis || null;
+                    }
+                } catch(e) {
+                    console.error('Failed to load analysis:', e);
+                } finally {
+                    this.analysisLoading = false;
+                }
             },
 
             async fetchLiveQuote(symbol) {
@@ -633,6 +735,34 @@
                     return;
                 }
 
+                if (candles.length === 0) return;
+
+                // Deduplikasi dan urutkan ascending secara ketat berdasarkan time
+                const seen = new Set();
+                const sorted = [];
+                for (const c of candles) {
+                    if (!c || c.time === undefined || c.time === null) continue;
+                    if (!seen.has(c.time)) {
+                        seen.add(c.time);
+                        sorted.push({
+                            time: c.time,
+                            open: Number(c.open || 0),
+                            high: Number(c.high || 0),
+                            low: Number(c.low || 0),
+                            close: Number(c.close || 0),
+                            volume: Number(c.volume || 0)
+                        });
+                    }
+                }
+
+                sorted.sort((a, b) => {
+                    if (typeof a.time === 'number' && typeof b.time === 'number') {
+                        return a.time - b.time;
+                    }
+                    return String(a.time).localeCompare(String(b.time));
+                });
+
+                candles = sorted;
                 if (candles.length === 0) return;
 
                 // Volume series
