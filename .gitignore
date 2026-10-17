@@ -1,0 +1,47 @@
+*.log
+.DS_Store
+
+# Kunci rahasia — JANGAN pernah di-commit
+.env
+.env.backup
+.env.production
+.env.*.local
+
+# IDE & Editor lokal
+.phpactor.json
+.phpunit.result.cache
+/.codex
+/.cursor/
+/.idea
+/.nova
+/.phpunit.cache
+/.vscode
+/.zed
+
+# Autentikasi & Sertifikat
+/auth.json
+/storage/*.key
+
+# Dependensi (install ulang dengan composer/npm)
+/node_modules
+/vendor
+
+# File build & aset yang di-generate
+/public/build
+/public/hot
+/public/fonts-manifest.dev.json
+
+# Storage runtime (log, cache, sesi, upload)
+/storage/app/private
+/storage/app/public
+/storage/framework/cache
+/storage/framework/sessions
+/storage/framework/testing
+/storage/framework/views
+/storage/logs
+/storage/pail
+
+# Homestead & Vagrant
+Homestead.json
+Homestead.yaml
+Thumbs.db

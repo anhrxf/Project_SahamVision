@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+class Stock extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'symbol',
+        'name',
+        'category',
+        'sector',
+        'currency',
+        'current_price',
+        'previous_close',
+        'change_price',
+        'change_percent',
+        'day_high',
+        'day_low',
+        'volume',
+        'foreign_net_flow',
+        'pe_ratio',
+        'pbv_ratio',
+        'market_cap',
+        'accuracy_rating',
+        'is_active',
+        'data_source',
+        'board',
+        'listing_date',
+    ];
+
+    protected $casts = [
+        'current_price'  => 'double',
+        'previous_close' => 'double',
+        'change_price'   => 'double',
+        'change_percent' => 'double',
+        'day_high'       => 'double',
+        'day_low'        => 'double',
+        'volume'         => 'integer',
+        'foreign_net_flow' => 'double',
+        'pe_ratio'       => 'double',
+        'pbv_ratio'      => 'double',
+        'accuracy_rating' => 'integer',
+        'is_active'      => 'boolean',
+        'listing_date'   => 'date',
+    ];
+
+    public function historicalPrices(): HasMany
+    {
+        return $this->hasMany(HistoricalPrice::class)->orderBy('date', 'asc');
+    }
+
+    public function signals(): HasMany
+    {
+        return $this->hasMany(Signal::class)->orderBy('generated_at', 'desc');
+    }
+
+    public function latestSignal(): HasOne
+    {
+        return $this->hasOne(Signal::class)->latestOfMany('generated_at');
+    }
+
+    public function paperTrades(): HasMany
+    {
+        return $this->hasMany(PaperTrade::class)->orderBy('opened_at', 'desc');
+    }
+
+    public function backtestResults(): HasMany
+    {
+        return $this->hasMany(BacktestResult::class)->orderBy('created_at', 'desc');
+    }
+
+    public function getFormattedPriceAttribute(): string
+    {
+        if ($this->currency === 'IDR') {
+            return 'Rp ' . number_format($this->current_price, 0, ',', '.');
+        }
+        return '$' . number_format($this->current_price, 2, '.', ',');
+    }
+
+    public function getCleanSymbolAttribute(): string
+    {
+        return str_replace(['.JK', '-USD'], '', $this->symbol);
+    }
+}

@@ -1,0 +1,169 @@
+@extends('layouts.app')
+
+@section('title', 'Pusat Sinyal Trading Presisi Tinggi — SahamVision Pro')
+
+@section('content')
+<div class="space-y-3">
+
+    <!-- Header & Metric Summary Bar -->
+    <div class="bg-surface border border-theme rounded p-3">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div>
+                <h1 class="text-lg font-bold text-main tracking-tight">Pusat Sinyal Konfluensi Akurat</h1>
+                <p class="text-xs text-muted mt-0.5">Sinyal terkonfirmasi per 17 Oktober 2026 berdasarkan EMA Ribbon, RSI Divergence, dan akumulasi modal institusional.</p>
+            </div>
+
+            <!-- Accuracy Metrics Strip -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-panel p-2 rounded border border-theme font-mono text-center text-xs tabular-nums">
+                <div>
+                    <div class="text-base font-bold text-up">{{ $performance['historical_winrate'] }}%</div>
+                    <div class="text-[10px] text-muted uppercase">Historical Winrate</div>
+                </div>
+                <div class="border-l border-theme">
+                    <div class="text-base font-bold text-brand">{{ $performance['avg_rrr'] }}</div>
+                    <div class="text-[10px] text-muted uppercase">Rata-rata RRR</div>
+                </div>
+                <div class="border-l border-theme">
+                    <div class="text-base font-bold text-main">{{ $performance['avg_confidence'] }}%</div>
+                    <div class="text-[10px] text-muted uppercase">Avg Confidence</div>
+                </div>
+                <div class="border-l border-theme">
+                    <div class="text-base font-bold text-up">{{ $performance['strong_buys'] }}</div>
+                    <div class="text-[10px] text-muted uppercase">Strong Buys</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filter Bar -->
+    <div class="bg-surface border border-theme rounded p-2.5">
+        <form action="{{ route('signals.index') }}" method="GET" class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
+            <div>
+                <label class="block text-[11px] text-muted mb-1">Instrumen Pasar</label>
+                <select name="category" onchange="this.form.submit()" class="w-full bg-panel border border-theme rounded px-2.5 py-1 text-main font-medium focus:outline-none focus:border-brand">
+                    <option value="all" {{ request('category') === 'all' ? 'selected' : '' }}>Semua Pasar (72 Saham)</option>
+                    <option value="idx" {{ request('category') === 'idx' ? 'selected' : '' }}>Saham Indonesia (IDX/BEI)</option>
+                    <option value="us_stock" {{ request('category') === 'us_stock' ? 'selected' : '' }}>Saham Amerika (US Tech)</option>
+                    <option value="crypto" {{ request('category') === 'crypto' ? 'selected' : '' }}>Crypto &amp; Emas</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-[11px] text-muted mb-1">Tipe Sinyal</label>
+                <select name="type" onchange="this.form.submit()" class="w-full bg-panel border border-theme rounded px-2.5 py-1 text-main font-medium focus:outline-none focus:border-brand">
+                    <option value="all" {{ request('type') === 'all' ? 'selected' : '' }}>Semua Sinyal</option>
+                    <option value="STRONG BUY" {{ request('type') === 'STRONG BUY' ? 'selected' : '' }}>STRONG BUY</option>
+                    <option value="BUY" {{ request('type') === 'BUY' ? 'selected' : '' }}>BUY</option>
+                    <option value="SELL" {{ request('type') === 'SELL' ? 'selected' : '' }}>SELL</option>
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-[11px] text-muted mb-1">Tingkat Akurasi</label>
+                <select name="min_accuracy" onchange="this.form.submit()" class="w-full bg-panel border border-theme rounded px-2.5 py-1 text-main font-medium focus:outline-none focus:border-brand">
+                    <option value="" {{ !request('min_accuracy') ? 'selected' : '' }}>Semua Tingkat</option>
+                    <option value="75" {{ request('min_accuracy') === '75' ? 'selected' : '' }}>Akurasi &ge; 75%</option>
+                    <option value="85" {{ request('min_accuracy') === '85' ? 'selected' : '' }}>Akurasi &ge; 85% (Presisi Tinggi)</option>
+                    <option value="90" {{ request('min_accuracy') === '90' ? 'selected' : '' }}>Akurasi &ge; 90% (Institusional)</option>
+                </select>
+            </div>
+
+            <div class="flex items-end">
+                <a href="{{ route('signals.index') }}" class="w-full text-center px-3 py-1 rounded bg-panel hover:bg-main text-muted hover:text-main font-medium transition-colors border border-theme">
+                    Reset Filter
+                </a>
+            </div>
+        </form>
+    </div>
+
+    <!-- Signals Cards Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        @forelse($signals as $signal)
+            <div class="bg-surface border border-theme hover:border-brand/50 rounded p-3 transition-all flex flex-col justify-between">
+                <div class="space-y-2.5">
+                    <div class="flex items-start justify-between">
+                        <div>
+                            <div class="flex items-center gap-1.5">
+                                <a href="{{ route('stocks.show', $signal->stock->clean_symbol) }}" class="text-sm font-bold text-main hover:text-brand font-mono">
+                                    {{ $signal->stock->clean_symbol }}
+                                </a>
+                                <span class="text-[9px] px-1 rounded uppercase font-mono bg-panel text-muted border border-theme">
+                                    {{ $signal->stock->category }}
+                                </span>
+                            </div>
+                            <div class="text-[11px] text-muted truncate max-w-[170px] mt-0.5">{{ $signal->stock->name }}</div>
+                        </div>
+
+                        <div class="text-right">
+                            <span class="inline-block px-1.5 py-0.2 rounded text-[10px] font-bold uppercase font-mono {{ $signal->signal_type === 'STRONG BUY' || $signal->signal_type === 'BUY' ? 'text-up bg-up/10 border border-up/20' : 'text-down bg-down/10 border border-down/20' }}">
+                                {{ $signal->signal_type }}
+                            </span>
+                            <div class="text-[11px] font-mono font-semibold text-up mt-0.5 tabular-nums">
+                                {{ $signal->confidence_score }}% Akurasi
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Trade Numbers Box (Tabular Nums) -->
+                    <div class="grid grid-cols-3 gap-1 bg-panel p-2 rounded border border-theme font-mono text-center text-xs tabular-nums">
+                        <div>
+                            <span class="text-[10px] text-muted uppercase block">Entry</span>
+                            <span class="font-semibold text-main mt-0.5 block">
+                                {{ $signal->stock->currency === 'IDR' ? number_format($signal->entry_price, 0, ',', '.') : '$' . number_format($signal->entry_price, 2) }}
+                            </span>
+                        </div>
+                        <div class="border-x border-theme">
+                            <span class="text-[10px] text-down uppercase block">Stop Loss</span>
+                            <span class="font-semibold text-down mt-0.5 block">
+                                {{ $signal->stock->currency === 'IDR' ? number_format($signal->stop_loss, 0, ',', '.') : '$' . number_format($signal->stop_loss, 2) }}
+                            </span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] text-up uppercase block">Target TP2</span>
+                            <span class="font-semibold text-up mt-0.5 block">
+                                {{ $signal->stock->currency === 'IDR' ? number_format($signal->take_profit_2, 0, ',', '.') : '$' . number_format($signal->take_profit_2, 2) }}
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Confluence Checklist -->
+                    <div class="flex flex-wrap gap-1">
+                        @foreach(array_slice($signal->confluence_factors ?? [], 0, 2) as $factor)
+                            <span class="text-[10px] px-1.5 py-0.2 rounded bg-panel text-muted border border-theme">
+                                &check; {{ $factor['name'] }}
+                            </span>
+                        @endforeach
+                    </div>
+
+                    <div class="text-[11px] text-muted leading-snug bg-panel p-2 rounded border border-theme">
+                        {{ $signal->notes }}
+                    </div>
+                </div>
+
+                <div class="mt-2.5 pt-2 border-t border-theme flex items-center justify-between text-xs font-mono">
+                    <span class="text-muted">RRR: <strong class="text-brand">1 : {{ $signal->risk_reward_ratio }}</strong></span>
+                    <a href="{{ route('stocks.show', $signal->stock->clean_symbol) }}" class="text-brand hover:underline font-semibold flex items-center gap-1 text-[11px]">
+                        <span>Buka Chart</span>
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                        </svg>
+                    </a>
+                </div>
+            </div>
+        @empty
+            <div class="col-span-full bg-surface border border-theme rounded p-8 text-center space-y-2">
+                <p class="text-xs text-muted">Tidak ada sinyal yang sesuai dengan kriteria filter saat ini.</p>
+                <a href="{{ route('signals.index') }}" class="inline-block px-3 py-1 rounded bg-brand text-white text-xs font-semibold">
+                    Reset Filter
+                </a>
+            </div>
+        @endforelse
+    </div>
+
+    <!-- Pagination -->
+    <div class="mt-3">
+        {{ $signals->links() }}
+    </div>
+
+</div>
+@endsection
