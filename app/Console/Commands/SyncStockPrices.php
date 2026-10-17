@@ -116,7 +116,7 @@ class SyncStockPrices extends Command
                     'day_high'        => $quote['high'],
                     'day_low'         => $quote['low'],
                     'volume'          => $quote['volume'],
-                    'data_source'     => 'live',
+                    'data_source'     => 'delayed',
                     'updated_at'      => now()->toDateTimeString(),
                 ];
 
@@ -147,7 +147,7 @@ class SyncStockPrices extends Command
         $this->table(
             ['Status', 'Jumlah'],
             [
-                ['Diperbarui (live)', $updated],
+                ['Diperbarui (delayed)', $updated],
                 ['Dilewati (verified)', $skipped],
                 ['Tidak ada di Yahoo', $failed],
                 ['Tidak ada di DB', $notFound],

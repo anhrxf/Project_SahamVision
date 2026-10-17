@@ -13,20 +13,20 @@
         </div>
 
         <div class="flex flex-wrap gap-1.5 text-xs">
-            <a href="{{ route('screener.index', ['preset' => 'ALL', 'category' => $category]) }}" class="px-2.5 py-1 rounded transition-colors {{ $preset === 'ALL' ? 'bg-panel text-main font-semibold border-b-2 border-brand' : 'bg-panel text-muted hover:text-main border border-theme' }}">
+            <a href="{{ route('screener.index', ['preset' => 'ALL', 'category' => $category]) }}" class="pill {{ $preset === 'ALL' ? 'pill-active' : 'pill-inactive' }}">
                 Semua Saham
             </a>
-            <a href="{{ route('screener.index', ['preset' => 'GOLDEN_CROSS', 'category' => $category]) }}" class="px-2.5 py-1 rounded transition-colors flex items-center gap-1 {{ $preset === 'GOLDEN_CROSS' ? 'bg-panel text-main font-semibold border-b-2 border-brand' : 'bg-panel text-muted hover:text-main border border-theme' }}">
+            <a href="{{ route('screener.index', ['preset' => 'GOLDEN_CROSS', 'category' => $category]) }}" class="pill {{ $preset === 'GOLDEN_CROSS' ? 'pill-active' : 'pill-inactive' }}">
                 <span>Golden Cross (EMA 20/50)</span>
             </a>
-            <a href="{{ route('screener.index', ['preset' => 'RSI_OVERSOLD', 'category' => $category]) }}" class="px-2.5 py-1 rounded transition-colors flex items-center gap-1 {{ $preset === 'RSI_OVERSOLD' ? 'bg-panel text-main font-semibold border-b-2 border-brand' : 'bg-panel text-muted hover:text-main border border-theme' }}">
+            <a href="{{ route('screener.index', ['preset' => 'RSI_OVERSOLD', 'category' => $category]) }}" class="pill {{ $preset === 'RSI_OVERSOLD' ? 'pill-active' : 'pill-inactive' }}">
                 <span>RSI Oversold (&lt;35)</span>
             </a>
-            <a href="{{ route('screener.index', ['preset' => 'BANDAR_ACCUMULATION', 'category' => $category]) }}" class="px-2.5 py-1 rounded transition-colors flex items-center gap-1 {{ $preset === 'BANDAR_ACCUMULATION' ? 'bg-panel text-main font-semibold border-b-2 border-brand' : 'bg-panel text-muted hover:text-main border border-theme' }}">
+            <a href="{{ route('screener.index', ['preset' => 'BANDAR_ACCUMULATION', 'category' => $category]) }}" class="pill {{ $preset === 'BANDAR_ACCUMULATION' ? 'pill-active' : 'pill-inactive' }}">
                 <span>Akumulasi Bandar (Whale Inflow)</span>
             </a>
-            <a href="{{ route('screener.index', ['preset' => 'HIGH_ACCURACY', 'category' => $category]) }}" class="px-2.5 py-1 rounded transition-colors flex items-center gap-1 {{ $preset === 'HIGH_ACCURACY' ? 'bg-panel text-main font-semibold border-b-2 border-brand' : 'bg-panel text-muted hover:text-main border border-theme' }}">
-                <span>Akurasi Tertinggi (&ge; 85%)</span>
+            <a href="{{ route('screener.index', ['preset' => 'HIGH_ACCURACY', 'category' => $category]) }}" class="pill {{ $preset === 'HIGH_ACCURACY' ? 'pill-active' : 'pill-inactive' }}">
+                <span>Skor Konfluensi Tertinggi (&ge; 85)</span>
             </a>
         </div>
     </div>
@@ -36,10 +36,12 @@
         <div class="p-2.5 border-b border-theme flex flex-wrap items-center justify-between gap-2 text-xs">
             <span class="text-muted font-mono">Ditemukan <strong class="text-main tabular-nums">{{ $stocks->count() }}</strong> instrumen per 17 Oktober 2026</span>
             <div class="flex items-center gap-1 font-mono text-[11px]">
-                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'all']) }}" class="px-2 py-0.5 rounded {{ $category === 'all' ? 'bg-panel text-main font-semibold' : 'text-muted hover:text-main' }}">Semua</a>
-                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'idx']) }}" class="px-2 py-0.5 rounded {{ $category === 'idx' ? 'bg-panel text-main font-semibold' : 'text-muted hover:text-main' }}">IDX RI</a>
-                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'us_stock']) }}" class="px-2 py-0.5 rounded {{ $category === 'us_stock' ? 'bg-panel text-main font-semibold' : 'text-muted hover:text-main' }}">US Stocks</a>
-                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'crypto']) }}" class="px-2 py-0.5 rounded {{ $category === 'crypto' ? 'bg-panel text-main font-semibold' : 'text-muted hover:text-main' }}">Crypto &amp; Emas</a>
+                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'all']) }}" class="pill text-[11px] py-0.5 px-2 {{ $category === 'all' ? 'pill-active' : 'pill-inactive' }}">Semua</a>
+                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'idx']) }}" class="pill text-[11px] py-0.5 px-2 {{ $category === 'idx' ? 'pill-active' : 'pill-inactive' }}">IDX RI</a>
+                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'forex']) }}" class="pill text-[11px] py-0.5 px-2 {{ $category === 'forex' ? 'pill-active' : 'pill-inactive' }}">Forex</a>
+                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'commodity']) }}" class="pill text-[11px] py-0.5 px-2 {{ $category === 'commodity' ? 'pill-active' : 'pill-inactive' }}">Komoditas</a>
+                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'us_stock']) }}" class="pill text-[11px] py-0.5 px-2 {{ $category === 'us_stock' ? 'pill-active' : 'pill-inactive' }}">US Stocks</a>
+                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'crypto']) }}" class="pill text-[11px] py-0.5 px-2 {{ $category === 'crypto' ? 'pill-active' : 'pill-inactive' }}">Crypto</a>
             </div>
         </div>
 
@@ -52,7 +54,7 @@
                         <th class="py-2 px-3 text-right">Perubahan (%)</th>
                         <th class="py-2 px-3 text-center">Bandarmologi</th>
                         <th class="py-2 px-3 text-center">Sinyal Konfluensi</th>
-                        <th class="py-2 px-3 text-right">Akurasi</th>
+                        <th class="py-2 px-3 text-right">Skor Konfluensi</th>
                         <th class="py-2 px-3 text-right">Aksi</th>
                     </tr>
                 </thead>
@@ -89,11 +91,11 @@
                                     <span class="text-muted text-[11px]">-</span>
                                 @endif
                             </td>
-                            <td class="py-2 px-3 text-right font-semibold text-up">
-                                {{ $stock->accuracy_rating }}%
+                            <td class="py-2 px-3 text-right font-semibold text-up" title="Skor gabungan indikator, bukan probabilitas profit">
+                                {{ $stock->accuracy_rating }}/100
                             </td>
                             <td class="py-2 px-3 text-right font-sans">
-                                <a href="{{ route('stocks.show', $stock->clean_symbol) }}" class="px-2 py-0.5 rounded bg-panel hover:bg-main text-muted hover:text-main text-[11px] font-semibold transition-colors border border-theme">
+                                <a href="{{ route('stocks.show', $stock->clean_symbol) }}" class="btn btn-secondary text-[11px] py-0.5 px-2">
                                     Chart &rarr;
                                 </a>
                             </td>

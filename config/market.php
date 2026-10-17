@@ -11,6 +11,7 @@ return [
     'session'     => 'Penutupan Jumat 16 Okt 2026',
     'market_open' => false,   // Sabtu 17 Okt — pasar tutup
     'next_open'   => '2026-10-19',
+    'orderbook_levels' => 10,
 
     /* ------------------------------------------------------------------ */
     /* IHSG                                                                 */

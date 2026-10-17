@@ -274,77 +274,11 @@ class StockDataService
     }
 
     /**
-     * Generate Order Book 10 level — fraksi harga BEI, seed deterministik dari symbol+tanggal
-     * Best offer = last + 1 fraksi, best bid = last price
-     * Saham ARB (-15%): offer sangat tebal, bid tipis
+     * Generate Order Book — delegasikan ke OrderBookProvider (default SeedOrderBookProvider)
      */
     public function generateOrderbook(Stock $stock): array
     {
-        $last  = (int) $stock->current_price;
-        $frac  = $this->bei_fraction($last);
-        $isArb = abs($stock->change_percent) >= 14.9;
-
-        // Seed deterministik: symbol + tanggal perdagangan terakhir
-        mt_srand(crc32($stock->symbol . '2026-10-16'));
-
-        $bids        = [];
-        $offers      = [];
-        $totalBidLot = 0;
-        $totalOffLot = 0;
-
-        // best bid = last, best offer = last + 1 fraksi
-        $bestBid   = $last;
-        $bestOffer = $last + $frac;
-
-        for ($i = 0; $i < 10; $i++) {
-            $bidPrice   = $bestBid   - ($i * $frac);
-            $offerPrice = $bestOffer + ($i * $frac);
-
-            // Pastikan kelipatan fraksi
-            $bidPrice   = max(50, (int) round($bidPrice  / $frac) * $frac);
-            $offerPrice =          (int) round($offerPrice / $frac) * $frac;
-
-            // ARB: offer sangat tebal, bid tipis
-            if ($isArb) {
-                $bidLot   = mt_rand(100,  3000);
-                $offerLot = mt_rand(80000, 200000);
-            } else {
-                $bidLot   = mt_rand(8000, 80000);
-                $offerLot = mt_rand(8000, 80000);
-            }
-
-            $totalBidLot += $bidLot;
-            $totalOffLot += $offerLot;
-
-            $bids[]   = ['price' => $bidPrice,   'lot' => $bidLot,   'queue' => mt_rand(5, 80)];
-            $offers[] = ['price' => $offerPrice, 'lot' => $offerLot, 'queue' => mt_rand(5, 80)];
-        }
-
-        $maxLot = max(
-            max(array_column($bids, 'lot')),
-            max(array_column($offers, 'lot'))
-        );
-
-        foreach ($bids   as &$b) { $b['percent'] = round(($b['lot'] / $maxLot) * 100, 1); }
-        foreach ($offers as &$o) { $o['percent'] = round(($o['lot'] / $maxLot) * 100, 1); }
-
-        $grand      = $totalBidLot + $totalOffLot;
-        $bidPct     = $grand > 0 ? round(($totalBidLot / $grand) * 100, 1) : 50;
-
-        return [
-            'last_price'           => $last,
-            'fraction'             => $frac,
-            'bids'                 => $bids,
-            'offers'               => $offers,
-            'total_bid_lot'        => $totalBidLot,
-            'total_offer_lot'      => $totalOffLot,
-            'bid_pressure_percent' => $bidPct,
-            'offer_pressure_percent' => 100 - $bidPct,
-            'is_arb'               => $isArb,
-            'status'               => $isArb
-                ? 'Auto Rejection Bawah (ARB -15%)'
-                : ($bidPct > 52 ? 'Tekanan Beli' : ($bidPct < 48 ? 'Tekanan Jual' : 'Seimbang')),
-        ];
+        return app(OrderBookProvider::class)->getOrderBook($stock);
     }
 
     /**

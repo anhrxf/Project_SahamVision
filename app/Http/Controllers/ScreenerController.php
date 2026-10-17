@@ -35,12 +35,16 @@ class ScreenerController extends Controller
         } elseif ($preset === 'RSI_OVERSOLD') {
             // Rebound candidates
             $query->whereHas('latestSignal', function ($q) {
-                $q->where('confidence_score', '>=', 80);
+                $q->whereIn('signal_type', ['STRONG BUY', 'BUY'])
+                  ->where('confidence_score', '>=', 75);
             });
         } elseif ($preset === 'BANDAR_ACCUMULATION') {
             $query->where('foreign_net_flow', '>', 10000000000); // Net Buy > 10M
         } elseif ($preset === 'HIGH_ACCURACY') {
-            $query->where('accuracy_rating', '>=', 88);
+            $query->where('accuracy_rating', '>=', 85)
+                  ->whereHas('latestSignal', function ($q) {
+                      $q->whereIn('signal_type', ['STRONG BUY', 'BUY']);
+                  });
         }
 
         $stocks = $query->orderBy('accuracy_rating', 'desc')->get();

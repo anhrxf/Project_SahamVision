@@ -36,8 +36,9 @@ return [
     ],
 
     'twelvedata' => [
-        'key'      => env('TWELVEDATA_API_KEY'),
-        'base_url' => env('TWELVEDATA_BASE_URL', 'https://api.twelvedata.com'),
+        'key'                => env('TWELVEDATA_API_KEY'),
+        'base_url'           => env('TWELVEDATA_BASE_URL', 'https://api.twelvedata.com'),
+        'credits_per_minute' => (int) env('TWELVEDATA_CREDITS_PER_MINUTE', 8),
     ],
 
 ];

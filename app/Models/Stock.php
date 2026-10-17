@@ -33,6 +33,9 @@ class Stock extends Model
         'data_source',
         'board',
         'listing_date',
+        'provider_symbol',
+        'currency_group',
+        'pip_size',
     ];
 
     protected $casts = [
@@ -49,6 +52,7 @@ class Stock extends Model
         'accuracy_rating' => 'integer',
         'is_active'      => 'boolean',
         'listing_date'   => 'date',
+        'pip_size'       => 'double',
     ];
 
     public function historicalPrices(): HasMany

@@ -306,62 +306,201 @@ class ConfluenceSignalEngine
             }
         }
 
-        // -------------------------------------------------------------
-        // FINAL SIGNAL DETERMINATION & PRECISION CALCULATION
-        // -------------------------------------------------------------
         $isBullish = $bullishPoints >= $bearishPoints;
         $netScore = $isBullish ? $bullishPoints : $bearishPoints;
-        // Normalize confidence between 50% and 96%
         $confidence = min(96, max(52, 50 + (int)($netScore * 0.55)));
 
-        if ($isBullish) {
-            if ($confidence >= 82) {
-                $signalType = 'STRONG BUY';
-            } elseif ($confidence >= 68) {
-                $signalType = 'BUY';
-            } else {
-                $signalType = 'NEUTRAL';
-            }
+        $indicators = [
+            'rsi' => $currRsi,
+            'ema20' => $currEma20,
+            'ema50' => $currEma50,
+            'ema200' => $currEma200,
+            'macd_histogram' => $macd['current_histogram'],
+            'stoch_k' => $stoch['current_k'],
+            'stoch_d' => $stoch['current_d'],
+            'atr' => $currAtr,
+            'bollinger' => [
+                'upper' => $bb['current_upper'],
+                'middle' => $bb['current_middle'],
+                'lower' => $bb['current_lower'],
+                'is_squeeze' => $bb['is_squeeze'],
+            ],
+            'fibonacci' => $fibLevels,
+            'pivots' => $pivotPoints,
+            'relative_volume' => $relativeVol,
+        ];
 
-            // Calculation of Entry, SL, TP1, TP2, TP3
-            $entryPrice = $currentPrice;
-            $stopLossDistance = max($currAtr * 1.5, $currentPrice * 0.025);
-            $stopLoss = round(max(0.1, $entryPrice - $stopLossDistance), 2);
-            $risk = $entryPrice - $stopLoss;
+        return $this->generateFinalSignal($stock, $currentPrice, $currAtr, $isBullish, $confidence, $factors, $indicators);
+    }
 
-            $takeProfit1 = round($entryPrice + ($risk * 1.5), 2); // 1:1.5 RRR
-            $takeProfit2 = round($entryPrice + ($risk * 2.5), 2); // 1:2.5 RRR
-            $takeProfit3 = round($entryPrice + ($risk * 4.0), 2); // 1:4.0 RRR
-            $rrr = round(($takeProfit2 - $entryPrice) / max(0.01, $risk), 2);
+    // -------------------------------------------------------------
+    // BEI PRICE FRACTIONS & STEPPING HELPERS
+    // -------------------------------------------------------------
+    public static function beiFraction(float|int $price): int
+    {
+        if ($price < 200)  return 1;
+        if ($price < 500)  return 2;
+        if ($price < 2000) return 5;
+        if ($price < 5000) return 10;
+        return 25;
+    }
 
+    public static function roundToBei(float|int $price, string $mode = 'round'): int
+    {
+        $p = max(50, (int) round($price));
+        $frac = self::beiFraction($p);
+        if ($mode === 'down') {
+            $rounded = (int) floor($p / $frac) * $frac;
+        } elseif ($mode === 'up') {
+            $rounded = (int) ceil($p / $frac) * $frac;
         } else {
-            if ($confidence >= 82) {
-                $signalType = 'STRONG SELL';
-            } elseif ($confidence >= 68) {
-                $signalType = 'SELL';
-            } else {
-                $signalType = 'NEUTRAL';
-            }
-
-            $entryPrice = $currentPrice;
-            $stopLossDistance = max($currAtr * 1.5, $currentPrice * 0.025);
-            $stopLoss = round($entryPrice + $stopLossDistance, 2);
-            $risk = $stopLoss - $entryPrice;
-
-            $takeProfit1 = round(max(0.1, $entryPrice - ($risk * 1.5)), 2);
-            $takeProfit2 = round(max(0.1, $entryPrice - ($risk * 2.5)), 2);
-            $takeProfit3 = round(max(0.1, $entryPrice - ($risk * 4.0)), 2);
-            $rrr = round(($entryPrice - $takeProfit2) / max(0.01, $risk), 2);
+            $rounded = (int) round($p / $frac) * $frac;
         }
+        return max(50, $rounded);
+    }
 
-        // Summary Note
-        $notes = match($signalType) {
-            'STRONG BUY' => "Konfluensi multi-faktor terverifikasi kuat (Skor Akurasi {$confidence}%). Kombinasi sinyal EMA Ribbon + RSI Divergence/Momentum + Akumulasi Big Money terkonfirmasi valid.",
-            'BUY' => "Struktur harga bullish terkonfirmasi (Skor Akurasi {$confidence}%). Entry disarankan dengan manajemen risiko terukur (Risk:Reward 1:{$rrr}).",
-            'STRONG SELL' => "Konfluensi sinyal bearish ekstrim (Skor Akurasi {$confidence}%). Waspada breakdown support mayor dan aksi jual institusional.",
-            'SELL' => "Tekanan jual teknikal mendominasi (Skor Akurasi {$confidence}%). Amankan keuntungan atau pasang trailing stop ketat.",
-            default => "Pasar sedang dalam fase sideways / konsolidasi (Skor Akurasi {$confidence}%). Disarankan menunggu konfirmasi breakout level kunci."
-        };
+    public static function stepBeiFractions(int $price, int $steps): int
+    {
+        $p = max(50, $price);
+        if ($steps > 0) {
+            for ($i = 0; $i < $steps; $i++) {
+                $p += self::beiFraction($p);
+            }
+        } elseif ($steps < 0) {
+            for ($i = 0; $i < abs($steps); $i++) {
+                $stepFrac = self::beiFraction($p - 1);
+                $p = max(50, $p - $stepFrac);
+            }
+        }
+        return $p;
+    }
+
+    // -------------------------------------------------------------
+    // FINAL SIGNAL DETERMINATION & PRECISION CALCULATION
+    // -------------------------------------------------------------
+    protected function generateFinalSignal(Stock $stock, float $currentPrice, float $currAtr, bool $isBullish, int $confidence, array $factors, array $indicators): array
+    {
+        $category = $stock->category ?? 'idx';
+        $isLongOnly = config("trading.categories.{$category}", 'long_only') === 'long_only';
+
+        if ($isLongOnly) {
+            // SAHAM (IDX): Hanya STRONG BUY, BUY, NEUTRAL, AVOID
+            if (! $isBullish) {
+                // Cabang bearish menghasilkan AVOID tanpa rencana beli (hanya cut loss referensi)
+                $signalType = 'AVOID';
+                $entryPrice = null;
+                $stopLoss = self::stepBeiFractions(self::roundToBei($currentPrice), -2);
+                $takeProfit1 = null;
+                $takeProfit2 = null;
+                $takeProfit3 = null;
+                $rrr = null;
+
+                $notes = "Struktur harga bearish / distribusi (Skor Konfluensi: {$confidence}/100). HINDARI pembelian baru. Bagi yang telah memegang saham, pertimbangkan referensi cut loss di Rp " . number_format($stopLoss, 0, ',', '.') . ". Bukan rekomendasi investasi.";
+            } else {
+                if ($confidence >= 82) {
+                    $signalType = 'STRONG BUY';
+                } elseif ($confidence >= 68) {
+                    $signalType = 'BUY';
+                } else {
+                    $signalType = 'NEUTRAL';
+                }
+
+                if ($signalType === 'NEUTRAL') {
+                    $entryPrice = null;
+                    $stopLoss = null;
+                    $takeProfit1 = null;
+                    $takeProfit2 = null;
+                    $takeProfit3 = null;
+                    $rrr = null;
+                    $notes = "Pasar dalam konsolidasi / wait-and-see (Skor Konfluensi: {$confidence}/100). Belum ada setup beli terkonfirmasi. Bukan rekomendasi investasi.";
+                } else {
+                    // Sinyal beli: area beli <= harga terakhir < TP1 < TP2 < TP3, dan cut_loss < area beli
+                    $lastPrice = self::roundToBei($currentPrice);
+                    $entryPrice = $lastPrice;
+
+                    // Batas ARB -15%
+                    $arbFloor = self::roundToBei($entryPrice * 0.85, 'up');
+
+                    // Cut loss 2.5% sampai 8%, minimal 2 fraksi di bawah entry
+                    $maxCutLossAllowed = self::stepBeiFractions($entryPrice, -2);
+                    $atrLoss = max($currAtr * 1.5, $entryPrice * 0.035);
+                    $calcLoss = min($entryPrice * 0.08, max($entryPrice * 0.025, $atrLoss));
+                    $rawStop = self::roundToBei($entryPrice - $calcLoss, 'down');
+
+                    $stopLoss = min($rawStop, $maxCutLossAllowed);
+                    $stopLoss = max($stopLoss, $arbFloor, 50);
+                    if ($stopLoss >= $entryPrice) {
+                        $stopLoss = self::stepBeiFractions($entryPrice, -2);
+                    }
+
+                    $risk = max(1, $entryPrice - $stopLoss);
+
+                    // TP1 di atas harga terakhir, minimal 2 fraksi
+                    $minTp1 = self::stepBeiFractions($lastPrice, 2);
+                    $takeProfit1 = max($minTp1, self::roundToBei($entryPrice + ($risk * 1.5), 'up'));
+
+                    // TP2 di atas TP1, minimal 2 fraksi
+                    $minTp2 = self::stepBeiFractions($takeProfit1, 2);
+                    $takeProfit2 = max($minTp2, self::roundToBei($entryPrice + ($risk * 2.5), 'up'));
+
+                    // TP3 di atas TP2, minimal 2 fraksi
+                    $minTp3 = self::stepBeiFractions($takeProfit2, 2);
+                    $takeProfit3 = max($minTp3, self::roundToBei($entryPrice + ($risk * 4.0), 'up'));
+
+                    $rrr = round(($takeProfit2 - $entryPrice) / max(1, $risk), 2);
+
+                    $notes = match($signalType) {
+                        'STRONG BUY' => "Konfluensi multi-faktor terverifikasi kuat (Skor Konfluensi: {$confidence}/100). Setup BELI KUAT terkonfirmasi dengan target bertahap TP1-TP3. Bukan rekomendasi investasi.",
+                        default      => "Struktur harga bullish terkonfirmasi (Skor Konfluensi: {$confidence}/100). Setup BELI terkonfirmasi dengan manajemen risiko R:R 1:{$rrr}. Bukan rekomendasi investasi.",
+                    };
+                }
+            }
+        } else {
+            // INSTRUMEN LONG/SHORT (Forex & Komoditas): Mendukung BUY dan SELL
+            if ($isBullish) {
+                if ($confidence >= 82) {
+                    $signalType = 'STRONG BUY';
+                } elseif ($confidence >= 68) {
+                    $signalType = 'BUY';
+                } else {
+                    $signalType = 'NEUTRAL';
+                }
+
+                $entryPrice = $currentPrice;
+                $pip = (float) ($stock->pip_size ?: 0.0001);
+                $stopLossDistance = max($currAtr * 1.5, $pip * 25);
+                $stopLoss = round(max(0.0001, $entryPrice - $stopLossDistance), 5);
+                $risk = max(0.0001, $entryPrice - $stopLoss);
+
+                $takeProfit1 = round($entryPrice + ($risk * 1.5), 5);
+                $takeProfit2 = round($entryPrice + ($risk * 2.5), 5);
+                $takeProfit3 = round($entryPrice + ($risk * 4.0), 5);
+                $rrr = round(($takeProfit2 - $entryPrice) / $risk, 2);
+
+                $notes = "Struktur bullish forex/komoditas (Skor Konfluensi: {$confidence}/100). Setup BUY dengan R:R 1:{$rrr}. Bukan rekomendasi investasi.";
+            } else {
+                if ($confidence >= 82) {
+                    $signalType = 'STRONG SELL';
+                } elseif ($confidence >= 68) {
+                    $signalType = 'SELL';
+                } else {
+                    $signalType = 'NEUTRAL';
+                }
+
+                $entryPrice = $currentPrice;
+                $pip = (float) ($stock->pip_size ?: 0.0001);
+                $stopLossDistance = max($currAtr * 1.5, $pip * 25);
+                $stopLoss = round($entryPrice + $stopLossDistance, 5);
+                $risk = max(0.0001, $stopLoss - $entryPrice);
+
+                $takeProfit1 = round(max(0.0001, $entryPrice - ($risk * 1.5)), 5);
+                $takeProfit2 = round(max(0.0001, $entryPrice - ($risk * 2.5)), 5);
+                $takeProfit3 = round(max(0.0001, $entryPrice - ($risk * 4.0)), 5);
+                $rrr = round(($entryPrice - $takeProfit2) / $risk, 2);
+
+                $notes = "Struktur bearish forex/komoditas (Skor Konfluensi: {$confidence}/100). Setup SELL dengan R:R 1:{$rrr}. Bukan rekomendasi investasi.";
+            }
+        }
 
         return [
             'signal_type' => $signalType,
@@ -374,50 +513,60 @@ class ConfluenceSignalEngine
             'risk_reward_ratio' => $rrr,
             'confluence_factors' => $factors,
             'notes' => $notes,
-            'indicators' => [
-                'rsi' => $currRsi,
-                'ema20' => $currEma20,
-                'ema50' => $currEma50,
-                'ema200' => $currEma200,
-                'macd_histogram' => $macd['current_histogram'],
-                'stoch_k' => $stoch['current_k'],
-                'stoch_d' => $stoch['current_d'],
-                'atr' => $currAtr,
-                'bollinger' => [
-                    'upper' => $bb['current_upper'],
-                    'middle' => $bb['current_middle'],
-                    'lower' => $bb['current_lower'],
-                    'is_squeeze' => $bb['is_squeeze'],
-                ],
-                'fibonacci' => $fibLevels,
-                'pivots' => $pivotPoints,
-                'relative_volume' => $relativeVol,
-            ],
+            'indicators' => $indicators,
         ];
     }
 
     protected function fallbackSignal(Stock $stock): array
     {
         $price = $stock->current_price ?: 1000;
+        $category = $stock->category ?? 'idx';
+        $isLongOnly = config("trading.categories.{$category}", 'long_only') === 'long_only';
+
+        if ($isLongOnly) {
+            $lastPrice = self::roundToBei($price);
+            $entry = $lastPrice;
+            $stop = self::stepBeiFractions($entry, -4);
+            $tp1 = self::stepBeiFractions($lastPrice, 4);
+            $tp2 = self::stepBeiFractions($tp1, 4);
+            $tp3 = self::stepBeiFractions($tp2, 4);
+            $risk = max(1, $entry - $stop);
+            $rrr = round(($tp2 - $entry) / $risk, 2);
+
+            return [
+                'signal_type' => 'BUY',
+                'confidence_score' => 75,
+                'entry_price' => $entry,
+                'stop_loss' => $stop,
+                'take_profit_1' => $tp1,
+                'take_profit_2' => $tp2,
+                'take_profit_3' => $tp3,
+                'risk_reward_ratio' => $rrr,
+                'confluence_factors' => [
+                    [
+                        'name' => 'Data Baseline Saham',
+                        'category' => 'Confluence',
+                        'impact' => 'BULLISH',
+                        'badge' => '+10 Pts',
+                        'detail' => 'Kondisi pasar mengindikasikan potensi akumulasi terukur.'
+                    ]
+                ],
+                'notes' => 'Setup beli terukur berbasis fraksi BEI (Skor Konfluensi: 75/100). Bukan rekomendasi investasi.',
+                'indicators' => [],
+            ];
+        }
+
         return [
             'signal_type' => 'BUY',
-            'confidence_score' => 78,
+            'confidence_score' => 75,
             'entry_price' => $price,
-            'stop_loss' => round($price * 0.96, 2),
-            'take_profit_1' => round($price * 1.05, 2),
-            'take_profit_2' => round($price * 1.09, 2),
-            'take_profit_3' => round($price * 1.15, 2),
-            'risk_reward_ratio' => 2.25,
-            'confluence_factors' => [
-                [
-                    'name' => 'Data Baseline Stabil',
-                    'category' => 'Confluence',
-                    'impact' => 'BULLISH',
-                    'badge' => '+10 Pts',
-                    'detail' => 'Kondisi pasar mengindikasikan potensi akumulasi bertahap.'
-                ]
-            ],
-            'notes' => 'Sinyal kalkulasi awal berdasarkan parameter rata-rata historis.',
+            'stop_loss' => round($price * 0.99, 4),
+            'take_profit_1' => round($price * 1.01, 4),
+            'take_profit_2' => round($price * 1.02, 4),
+            'take_profit_3' => round($price * 1.035, 4),
+            'risk_reward_ratio' => 2.0,
+            'confluence_factors' => [],
+            'notes' => 'Baseline pasar forex (Skor Konfluensi: 75/100). Bukan rekomendasi investasi.',
             'indicators' => [],
         ];
     }

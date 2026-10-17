@@ -25,9 +25,10 @@ class DashboardController extends Controller
             ->where('is_active', true)
             ->get();
 
-        // 2. Sinyal aktif dengan kepercayaan tinggi
+        // 2. Sinyal peluang beli aktif dengan skor konfluensi tinggi
         $highAccuracySignals = Signal::with('stock')
             ->where('status', 'ACTIVE')
+            ->whereIn('signal_type', ['STRONG BUY', 'BUY'])
             ->where('confidence_score', '>=', 75)
             ->orderBy('confidence_score', 'desc')
             ->take(6)

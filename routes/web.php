@@ -7,12 +7,15 @@ use App\Http\Controllers\SignalController;
 use App\Http\Controllers\ScreenerController;
 use App\Http\Controllers\PaperTradingController;
 use App\Http\Controllers\BacktestController;
+use App\Http\Controllers\ForexController;
 use App\Http\Controllers\Api\StockApiController;
 use App\Http\Controllers\Api\LiveMarketController;
 
 // Web UI Routes
 Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 Route::get('/stocks/{symbol}', [StockAnalysisController::class, 'show'])->name('stocks.show');
+Route::get('/forex', [ForexController::class, 'index'])->name('forex.index');
+Route::get('/forex/{slug}', [ForexController::class, 'show'])->name('forex.show')->where('slug', '.*');
 Route::get('/signals', [SignalController::class, 'index'])->name('signals.index');
 Route::get('/screener', [ScreenerController::class, 'index'])->name('screener.index');
 

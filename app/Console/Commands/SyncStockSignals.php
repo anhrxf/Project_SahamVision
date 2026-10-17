@@ -7,8 +7,9 @@ use App\Services\StockDataService;
 
 class SyncStockSignals extends Command
 {
-    protected $signature = 'stock:sync';
-    protected $description = 'Recalculate technical indicators and synchronize high-accuracy confluence signals';
+    protected $signature = 'stocks:sync-signals';
+    protected $aliases = ['stock:sync'];
+    protected $description = 'Recalculate technical indicators and synchronize confluence signals';
 
     public function handle(StockDataService $stockService): int
     {

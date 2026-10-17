@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Stock;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -156,7 +158,7 @@ class TwelveDataService
         $tdSymbol  = $this->toTdSymbol($symbol);
         $interval  = $this->tfToInterval($tf);
         $outputSize = ($tf === '1D') ? 250 : 104; // ~1 tahun untuk daily, ~2 tahun untuk weekly/monthly
-        $cacheTime = ($tf === '1D') ? 900 : 3600;  // 15 mnt / 1 jam
+        $cacheTime = ($tf === '1D') ? 21600 : 3600; // 6 jam untuk daily (sesuai spesifikasi), 1 jam untuk weekly/monthly
         $cacheKey  = "td_candle_{$tdSymbol}_{$tf}";
 
         return Cache::remember($cacheKey, $cacheTime, function () use ($tdSymbol, $interval, $outputSize) {
@@ -257,31 +259,266 @@ class TwelveDataService
     // ─────────────────────────────────────────────────────────────
     // Parse response quote Twelve Data → format internal
     // ─────────────────────────────────────────────────────────────
-    private function parseQuote(array $data): ?array
-    {
-        if (empty($data) || ! isset($data['close'])) return null;
+    // ─────────────────────────────────────────────────────────────
+    // Forex & Commodities (Tahap 3)
+    // ─────────────────────────────────────────────────────────────
 
-        $close     = (float) ($data['close']     ?? 0);
-        $open      = (float) ($data['open']      ?? $close);
-        $high      = (float) ($data['high']      ?? $close);
-        $low       = (float) ($data['low']       ?? $close);
+    public function checkRateLimit(): bool
+    {
+        $blockedUntil = Cache::get('twelvedata_blocked_until');
+        if ($blockedUntil && now()->timestamp < $blockedUntil) {
+            return false;
+        }
+
+        $minuteKey = 'td_rate_limit_' . now()->format('YmdHi');
+        $credits = (int) Cache::get($minuteKey, 0);
+        $maxCredits = (int) config('services.twelvedata.credits_per_minute', 8);
+
+        return $credits < $maxCredits;
+    }
+
+    public function incrementRateLimit(): void
+    {
+        $minuteKey = 'td_rate_limit_' . now()->format('YmdHi');
+        $credits = (int) Cache::get($minuteKey, 0);
+        Cache::put($minuteKey, $credits + 1, 120);
+    }
+
+    public function forexPairs(bool $forceRefresh = false): array
+    {
+        if ($forceRefresh) {
+            Cache::forget('td_all_forex_pairs');
+        }
+
+        return Cache::remember('td_all_forex_pairs', 86400, function () {
+            try {
+                $params = [];
+                if ($this->apiKey) {
+                    $params['apikey'] = $this->apiKey;
+                }
+                $resp = Http::timeout(20)->get("{$this->baseUrl}/forex_pairs", $params);
+                if ($resp->successful()) {
+                    $data = $resp->json();
+                    return $data['data'] ?? [];
+                }
+            } catch (\Throwable $e) {
+                Log::warning("TwelveData forexPairs fetch failed: " . $e->getMessage());
+            }
+            return [];
+        });
+    }
+
+    public function commodities(bool $forceRefresh = false): array
+    {
+        if ($forceRefresh) {
+            Cache::forget('td_all_commodities');
+        }
+
+        return Cache::remember('td_all_commodities', 86400, function () {
+            try {
+                $params = [];
+                if ($this->apiKey) {
+                    $params['apikey'] = $this->apiKey;
+                }
+                $resp = Http::timeout(20)->get("{$this->baseUrl}/commodities", $params);
+                if ($resp->successful()) {
+                    $data = $resp->json();
+                    return $data['data'] ?? [];
+                }
+            } catch (\Throwable $e) {
+                Log::warning("TwelveData commodities fetch failed: " . $e->getMessage());
+            }
+            return [];
+        });
+    }
+
+    public function quote(string $pair): array
+    {
+        $pairClean = strtoupper(trim($pair));
+        $providerSymbol = str_contains($pairClean, '/')
+            ? $pairClean
+            : (strlen($pairClean) === 6 ? substr($pairClean, 0, 3) . '/' . substr($pairClean, 3) : $pairClean);
+
+        $cacheKey = 'td_quote_' . str_replace('/', '_', $providerSymbol);
+
+        // Jika ada di cache dan masih valid
+        if (Cache::has($cacheKey)) {
+            return Cache::get($cacheKey);
+        }
+
+        if (! $this->isConfigured() || ! $this->checkRateLimit()) {
+            return $this->getSimulatedQuote($providerSymbol);
+        }
+
+        try {
+            $this->incrementRateLimit();
+            $resp = Http::timeout(10)->get("{$this->baseUrl}/quote", [
+                'symbol' => $providerSymbol,
+                'apikey' => $this->apiKey,
+            ]);
+
+            if ($resp->status() === 429) {
+                Cache::put('twelvedata_blocked_until', now()->addSeconds(60)->timestamp, 60);
+                Log::warning("TwelveData 429 rate limit [{$providerSymbol}], falling back to simulation.");
+                return $this->getSimulatedQuote($providerSymbol);
+            }
+
+            if (in_array($resp->status(), [401, 403, 404]) || ! $resp->successful()) {
+                Log::warning("TwelveData HTTP {$resp->status()} [{$providerSymbol}], falling back to simulation.");
+                return $this->getSimulatedQuote($providerSymbol);
+            }
+
+            $data = $resp->json();
+
+            if (isset($data['status']) && $data['status'] === 'error') {
+                $code = (int) ($data['code'] ?? 0);
+                if ($code === 429) {
+                    Cache::put('twelvedata_blocked_until', now()->addSeconds(60)->timestamp, 60);
+                }
+                Log::warning("TwelveData quote error [{$providerSymbol}]: " . ($data['message'] ?? ''));
+                return $this->getSimulatedQuote($providerSymbol);
+            }
+
+            $parsed = $this->parseForexQuote($providerSymbol, $data);
+            if ($parsed) {
+                Cache::put($cacheKey, $parsed, 60);
+                return $parsed;
+            }
+
+            return $this->getSimulatedQuote($providerSymbol);
+        } catch (\Throwable $e) {
+            Log::error("TwelveData quote exception [{$providerSymbol}]: " . $e->getMessage());
+            return $this->getSimulatedQuote($providerSymbol);
+        }
+    }
+
+    private function parseForexQuote(string $providerSymbol, array $data): ?array
+    {
+        if (empty($data) || ! isset($data['close'])) {
+            return null;
+        }
+
+        $symbolClean = str_replace('/', '', $providerSymbol);
+        $isJpy = str_contains($providerSymbol, 'JPY');
+        $isMetal = str_starts_with($providerSymbol, 'XAU') || str_starts_with($providerSymbol, 'XAG');
+
+        $decimals = $isMetal ? 2 : ($isJpy ? 3 : 5);
+        $pipSize = ($isJpy || $isMetal) ? 0.01 : 0.0001;
+
+        $close = (float) $data['close'];
+        $open = (float) ($data['open'] ?? $close);
+        $high = (float) ($data['high'] ?? $close);
+        $low = (float) ($data['low'] ?? $close);
         $prevClose = (float) ($data['previous_close'] ?? $close);
-        $change    = round($close - $prevClose, 2);
-        $pct       = $prevClose > 0 ? round($change / $prevClose * 100, 2) : 0;
+
+        $change = round($close - $prevClose, $decimals);
+        $pct = $prevClose > 0 ? round(($change / $prevClose) * 100, 2) : 0;
+        $changePips = $pipSize > 0 ? round($change / $pipSize, 1) : 0;
+
+        $bid = isset($data['bid']) && is_numeric($data['bid']) ? (float) $data['bid'] : null;
+        $ask = isset($data['ask']) && is_numeric($data['ask']) ? (float) $data['ask'] : null;
+        $spread = ($bid !== null && $ask !== null && $pipSize > 0) ? round(($ask - $bid) / $pipSize, 1) : null;
+
+        $isMarketOpen = ! now()->isWeekend();
 
         return [
-            'price'        => $close,
-            'change'       => $change,
-            'pct'          => $pct,
-            'open'         => $open,
-            'high'         => $high,
-            'low'          => $low,
-            'prev_close'   => $prevClose,
-            'volume'       => (int) ($data['volume'] ?? 0),
-            'name'         => $data['name'] ?? null,
-            'exchange'     => $data['exchange'] ?? 'IDX',
-            'timestamp'    => $data['timestamp'] ?? null,
-            'is_market_open' => ($data['is_market_open'] ?? false),
+            'symbol'          => $symbolClean,
+            'provider_symbol' => $providerSymbol,
+            'price'           => $close,
+            'change'          => $change,
+            'pct'             => $pct,
+            'change_pips'     => $changePips,
+            'open'            => $open,
+            'high'            => $high,
+            'low'             => $low,
+            'prev_close'      => $prevClose,
+            'bid'             => $bid,
+            'ask'             => $ask,
+            'spread'          => $spread,
+            'decimals'        => $decimals,
+            'pip_size'        => $pipSize,
+            'data_source'     => 'delayed',
+            'badge_label'     => 'Tertunda ~15 mnt',
+            'updated_at'      => now()->toDateTimeString(),
+            'is_market_open'  => $isMarketOpen,
+            'is_simulated'    => false,
+        ];
+    }
+
+    public function getSimulatedQuote(string $providerSymbol): array
+    {
+        $symbolClean = str_replace('/', '', $providerSymbol);
+        $isJpy = str_contains($providerSymbol, 'JPY');
+        $isMetal = str_starts_with($providerSymbol, 'XAU') || str_starts_with($providerSymbol, 'XAG');
+
+        $decimals = $isMetal ? 2 : ($isJpy ? 3 : 5);
+        $pipSize = ($isJpy || $isMetal) ? 0.01 : 0.0001;
+
+        $stock = Stock::where('provider_symbol', $providerSymbol)
+            ->orWhere('symbol', $symbolClean)
+            ->first();
+
+        $basePrice = $stock && $stock->last_price > 0 ? (float) $stock->last_price : null;
+
+        if (! $basePrice) {
+            $basePrice = match ($symbolClean) {
+                'EURUSD' => 1.08500,
+                'GBPUSD' => 1.29500,
+                'USDJPY' => 153.400,
+                'AUDUSD' => 0.65500,
+                'USDCAD' => 1.38500,
+                'USDCHF' => 0.86500,
+                'NZDUSD' => 0.59800,
+                'EURGBP' => 0.85400,
+                'EURJPY' => 165.200,
+                'GBPJPY' => 198.500,
+                'XAUUSD' => 2680.50,
+                'XAGUSD' => 31.40,
+                default  => ($isMetal ? 2500.00 : ($isJpy ? 150.000 : 1.10000)),
+            };
+        }
+
+        $change = 0.00000;
+        $pct = 0.00;
+        $changePips = 0.0;
+        $prevClose = $basePrice;
+
+        if ($stock && $stock->change !== null) {
+            $change = (float) $stock->change;
+            $pct = (float) $stock->change_pct;
+            $changePips = $pipSize > 0 ? round($change / $pipSize, 1) : 0;
+            $prevClose = (float) ($stock->prev_close ?? $basePrice);
+        }
+
+        $spreadPips = $isMetal ? 3.0 : ($isJpy ? 1.5 : 1.2);
+        $halfSpread = ($spreadPips * $pipSize) / 2;
+        $bid = round($basePrice - $halfSpread, $decimals);
+        $ask = round($basePrice + $halfSpread, $decimals);
+        $spread = $spreadPips;
+
+        $isMarketOpen = ! now()->isWeekend();
+
+        return [
+            'symbol'          => $symbolClean,
+            'provider_symbol' => $providerSymbol,
+            'price'           => $basePrice,
+            'change'          => $change,
+            'pct'             => $pct,
+            'change_pips'     => $changePips,
+            'open'            => $basePrice,
+            'high'            => round($basePrice + ($halfSpread * 4), $decimals),
+            'low'             => round($basePrice - ($halfSpread * 4), $decimals),
+            'prev_close'      => $prevClose,
+            'bid'             => $bid,
+            'ask'             => $ask,
+            'spread'          => $spread,
+            'decimals'        => $decimals,
+            'pip_size'        => $pipSize,
+            'data_source'     => 'simulated',
+            'badge_label'     => 'Simulasi',
+            'updated_at'      => now()->toDateTimeString(),
+            'is_market_open'  => $isMarketOpen,
+            'is_simulated'    => true,
         ];
     }
 }

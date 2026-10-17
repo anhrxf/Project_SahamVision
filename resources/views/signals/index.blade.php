@@ -9,11 +9,11 @@
     <div class="bg-surface border border-theme rounded p-3">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
-                <h1 class="text-lg font-bold text-main tracking-tight">Pusat Sinyal Konfluensi Akurat</h1>
-                <p class="text-xs text-muted mt-0.5">Sinyal terkonfirmasi per 17 Oktober 2026 berdasarkan EMA Ribbon, RSI Divergence, dan akumulasi modal institusional.</p>
+                <h1 class="text-lg font-bold text-main tracking-tight">Pusat Sinyal Konfluensi</h1>
+                <p class="text-xs text-muted mt-0.5">Sinyal terkonfirmasi berdasarkan EMA Ribbon, RSI Divergence, dan akumulasi modal institusional. <span class="text-brand font-medium">Bukan rekomendasi investasi.</span></p>
             </div>
 
-            <!-- Accuracy Metrics Strip -->
+            <!-- Metrics Strip -->
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-panel p-2 rounded border border-theme font-mono text-center text-xs tabular-nums">
                 <div>
                     <div class="text-base font-bold text-up">{{ $performance['historical_winrate'] }}%</div>
@@ -41,10 +41,12 @@
             <div>
                 <label class="block text-[11px] text-muted mb-1">Instrumen Pasar</label>
                 <select name="category" onchange="this.form.submit()" class="w-full bg-panel border border-theme rounded px-2.5 py-1 text-main font-medium focus:outline-none focus:border-brand">
-                    <option value="all" {{ request('category') === 'all' ? 'selected' : '' }}>Semua Pasar (72 Saham)</option>
+                    <option value="all" {{ request('category') === 'all' ? 'selected' : '' }}>Semua Pasar</option>
                     <option value="idx" {{ request('category') === 'idx' ? 'selected' : '' }}>Saham Indonesia (IDX/BEI)</option>
-                    <option value="us_stock" {{ request('category') === 'us_stock' ? 'selected' : '' }}>Saham Amerika (US Tech)</option>
-                    <option value="crypto" {{ request('category') === 'crypto' ? 'selected' : '' }}>Crypto &amp; Emas</option>
+                    <option value="forex" {{ request('category') === 'forex' ? 'selected' : '' }}>Pasar Forex</option>
+                    <option value="commodity" {{ request('category') === 'commodity' ? 'selected' : '' }}>Komoditas &amp; Logam</option>
+                    <option value="us_stock" {{ request('category') === 'us_stock' ? 'selected' : '' }}>Saham Global / US</option>
+                    <option value="crypto" {{ request('category') === 'crypto' ? 'selected' : '' }}>Crypto</option>
                 </select>
             </div>
 
@@ -52,24 +54,26 @@
                 <label class="block text-[11px] text-muted mb-1">Tipe Sinyal</label>
                 <select name="type" onchange="this.form.submit()" class="w-full bg-panel border border-theme rounded px-2.5 py-1 text-main font-medium focus:outline-none focus:border-brand">
                     <option value="all" {{ request('type') === 'all' ? 'selected' : '' }}>Semua Sinyal</option>
-                    <option value="STRONG BUY" {{ request('type') === 'STRONG BUY' ? 'selected' : '' }}>STRONG BUY</option>
-                    <option value="BUY" {{ request('type') === 'BUY' ? 'selected' : '' }}>BUY</option>
-                    <option value="SELL" {{ request('type') === 'SELL' ? 'selected' : '' }}>SELL</option>
+                    <option value="STRONG BUY" {{ request('type') === 'STRONG BUY' ? 'selected' : '' }}>STRONG BUY (BELI KUAT)</option>
+                    <option value="BUY" {{ request('type') === 'BUY' ? 'selected' : '' }}>BUY (BELI)</option>
+                    <option value="NEUTRAL" {{ request('type') === 'NEUTRAL' ? 'selected' : '' }}>NEUTRAL (PANTAU)</option>
+                    <option value="AVOID" {{ request('type') === 'AVOID' ? 'selected' : '' }}>AVOID (HINDARI)</option>
+                    <option value="SELL" {{ request('type') === 'SELL' ? 'selected' : '' }}>SELL (Forex/Commodity)</option>
                 </select>
             </div>
 
             <div>
-                <label class="block text-[11px] text-muted mb-1">Tingkat Akurasi</label>
+                <label class="block text-[11px] text-muted mb-1">Skor Konfluensi</label>
                 <select name="min_accuracy" onchange="this.form.submit()" class="w-full bg-panel border border-theme rounded px-2.5 py-1 text-main font-medium focus:outline-none focus:border-brand">
-                    <option value="" {{ !request('min_accuracy') ? 'selected' : '' }}>Semua Tingkat</option>
-                    <option value="75" {{ request('min_accuracy') === '75' ? 'selected' : '' }}>Akurasi &ge; 75%</option>
-                    <option value="85" {{ request('min_accuracy') === '85' ? 'selected' : '' }}>Akurasi &ge; 85% (Presisi Tinggi)</option>
-                    <option value="90" {{ request('min_accuracy') === '90' ? 'selected' : '' }}>Akurasi &ge; 90% (Institusional)</option>
+                    <option value="" {{ !request('min_accuracy') ? 'selected' : '' }}>Semua Skor</option>
+                    <option value="75" {{ request('min_accuracy') === '75' ? 'selected' : '' }}>Skor &ge; 75</option>
+                    <option value="85" {{ request('min_accuracy') === '85' ? 'selected' : '' }}>Skor &ge; 85 (Konfluensi Kuat)</option>
+                    <option value="90" {{ request('min_accuracy') === '90' ? 'selected' : '' }}>Skor &ge; 90 (Institusional)</option>
                 </select>
             </div>
 
             <div class="flex items-end">
-                <a href="{{ route('signals.index') }}" class="w-full text-center px-3 py-1 rounded bg-panel hover:bg-main text-muted hover:text-main font-medium transition-colors border border-theme">
+                <a href="{{ route('signals.index') }}" class="btn btn-secondary w-full text-center">
                     Reset Filter
                 </a>
             </div>
@@ -98,8 +102,8 @@
                             <span class="inline-block px-1.5 py-0.2 rounded text-[10px] font-bold uppercase font-mono {{ $signal->signal_type === 'STRONG BUY' || $signal->signal_type === 'BUY' ? 'text-up bg-up/10 border border-up/20' : 'text-down bg-down/10 border border-down/20' }}">
                                 {{ $signal->signal_type }}
                             </span>
-                            <div class="text-[11px] font-mono font-semibold text-up mt-0.5 tabular-nums">
-                                {{ $signal->confidence_score }}% Akurasi
+                            <div class="text-[11px] font-mono font-semibold text-up mt-0.5 tabular-nums" title="Skor gabungan indikator, bukan probabilitas profit">
+                                Skor: {{ $signal->confidence_score }}/100
                             </div>
                         </div>
                     </div>
@@ -153,7 +157,7 @@
         @empty
             <div class="col-span-full bg-surface border border-theme rounded p-8 text-center space-y-2">
                 <p class="text-xs text-muted">Tidak ada sinyal yang sesuai dengan kriteria filter saat ini.</p>
-                <a href="{{ route('signals.index') }}" class="inline-block px-3 py-1 rounded bg-brand text-white text-xs font-semibold">
+                <a href="{{ route('signals.index') }}" class="btn btn-primary inline-flex text-xs">
                     Reset Filter
                 </a>
             </div>
@@ -161,8 +165,13 @@
     </div>
 
     <!-- Pagination -->
-    <div class="mt-3">
-        {{ $signals->links() }}
+    <div class="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="text-[11px] text-muted italic">
+            * Bukan rekomendasi investasi. Semua data dan sinyal berbasis model analisis teknikal semata.
+        </div>
+        <div>
+            {{ $signals->links() }}
+        </div>
     </div>
 
 </div>

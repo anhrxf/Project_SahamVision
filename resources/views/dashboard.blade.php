@@ -90,9 +90,9 @@
             </div>
 
             <!-- Category Pills -->
-            <div class="flex items-center gap-1 px-2 py-1.5 border-b border-theme text-xs font-medium overflow-x-auto whitespace-nowrap">
-                <button @click="categoryFilter = 'all'" :class="categoryFilter === 'all' ? 'bg-panel text-main font-semibold' : 'text-muted hover:text-main'" class="px-2 py-0.5 rounded text-[11px]">Semua</button>
-                <button @click="categoryFilter = 'idx'" :class="categoryFilter === 'idx' ? 'bg-panel text-main font-semibold' : 'text-muted hover:text-main'" class="px-2 py-0.5 rounded text-[11px]">IDX</button>
+            <div class="flex items-center gap-1.5 px-2 py-1.5 border-b border-theme text-xs overflow-x-auto whitespace-nowrap">
+                <button @click="categoryFilter = 'all'" :class="categoryFilter === 'all' ? 'pill active' : 'pill'">Semua</button>
+                <button @click="categoryFilter = 'idx'" :class="categoryFilter === 'idx' ? 'pill active' : 'pill'">IDX</button>
             </div>
 
             <!-- Watchlist Rows Container -->
@@ -147,22 +147,21 @@
                     </div>
                 </div>
 
-                <div class="flex items-center gap-2 text-xs font-mono">
-                    <a :href="'/stocks/' + selectedSymbol" class="px-2.5 py-1 rounded bg-brand text-white font-semibold hover:bg-brand-hover transition-colors text-[11px]">
+                <div class="flex items-center gap-2 text-xs">
+                    <a :href="'/stocks/' + selectedSymbol" class="btn btn-primary text-[11px]">
                         Halaman Detail &rarr;
                     </a>
                 </div>
             </div>
 
             <!-- Toolbar: Timeframes, Chart Types & Indicators -->
-            <div class="px-2.5 py-1 border-b border-theme flex flex-wrap items-center justify-between text-xs bg-panel">
+            <div class="px-2.5 py-1 border-b border-theme flex flex-wrap items-center justify-between text-xs bg-panel gap-2">
                 <!-- Timeframe Pills -->
-                <div class="flex items-center gap-1 font-mono text-[11px]">
+                <div class="flex items-center gap-1 text-[11px]">
                     <template x-for="tf in ['1m', '5m', '15m', '1j', '1H', '1M', '1B', '1T']" :key="tf">
                         <button 
                             @click="timeframe = tf; renderChart()" 
-                            :class="timeframe === tf ? 'text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main'"
-                            class="px-1.5 py-0.5 transition-colors"
+                            :class="timeframe === tf ? 'pill active' : 'pill'"
                             x-text="tf"
                         ></button>
                     </template>
@@ -170,12 +169,10 @@
 
                 <!-- Chart Type & Indicators Toggle -->
                 <div class="flex items-center gap-3 text-xs">
-                    <div class="flex items-center gap-1 font-mono text-[11px]">
-                        <button @click="chartType = 'candlestick'; renderChart()" :class="chartType === 'candlestick' ? 'text-brand font-semibold' : 'text-muted hover:text-main'">Candle</button>
-                        <span class="text-muted">|</span>
-                        <button @click="chartType = 'line'; renderChart()" :class="chartType === 'line' ? 'text-brand font-semibold' : 'text-muted hover:text-main'">Line</button>
-                        <span class="text-muted">|</span>
-                        <button @click="chartType = 'area'; renderChart()" :class="chartType === 'area' ? 'text-brand font-semibold' : 'text-muted hover:text-main'">Area</button>
+                    <div class="flex items-center gap-1 text-[11px]">
+                        <button @click="chartType = 'candlestick'; renderChart()" :class="chartType === 'candlestick' ? 'pill active' : 'pill'">Candle</button>
+                        <button @click="chartType = 'line'; renderChart()" :class="chartType === 'line' ? 'pill active' : 'pill'">Line</button>
+                        <button @click="chartType = 'area'; renderChart()" :class="chartType === 'area' ? 'pill active' : 'pill'">Area</button>
                     </div>
 
                     <span class="text-muted">|</span>
@@ -205,20 +202,21 @@
         <!-- 3. RIGHT PANEL: 10-Level Orderbook, Fundamental, & Running Trade (3 cols) -->
         <div class="lg:col-span-3 bg-surface border border-theme rounded flex flex-col h-[740px]">
             
-            <div class="p-2 border-b border-theme flex items-center justify-around text-xs font-medium">
-                <button @click="rightTab = 'orderbook'" :class="rightTab === 'orderbook' ? 'text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main'" class="pb-1 transition-colors">
+            <!-- Panel Header Tabs -->
+            <div class="p-2 border-b border-theme flex items-center gap-1.5 text-xs font-medium overflow-x-auto whitespace-nowrap">
+                <button @click="rightTab = 'orderbook'" :class="rightTab === 'orderbook' ? 'pill active' : 'pill'">
                     Order Book
                 </button>
-                <button @click="rightTab = 'analisa'; if (!analysisData || analysisSymbol !== selectedSymbol) fetchAnalysis(selectedSymbol)" :class="rightTab === 'analisa' ? 'text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main'" class="pb-1 transition-colors flex items-center gap-1">
+                <button @click="rightTab = 'analisa'; if (!analysisData || analysisSymbol !== selectedSymbol) fetchAnalysis(selectedSymbol)" :class="rightTab === 'analisa' ? 'pill active' : 'pill'">
                     <span>Analisa AI</span>
-                    <span class="text-[9px] px-1 py-0.2 rounded bg-brand/20 text-brand font-mono font-bold">PRO</span>
+                    <span class="text-[9px] px-1 py-0.2 rounded bg-brand/20 text-brand font-mono font-bold ml-1">PRO</span>
                 </button>
-                <button @click="rightTab = 'fundamental'" :class="rightTab === 'fundamental' ? 'text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main'" class="pb-1 transition-colors">
+                <button @click="rightTab = 'fundamental'" :class="rightTab === 'fundamental' ? 'pill active' : 'pill'">
                     Fundamental
                 </button>
-                <button @click="rightTab = 'trades'" :class="rightTab === 'trades' ? 'text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main'" class="pb-1 transition-colors flex items-center gap-1">
+                <button @click="rightTab = 'trades'" :class="rightTab === 'trades' ? 'pill active' : 'pill'">
                     <span>Trades</span>
-                    <span class="h-1.5 w-1.5 rounded-full bg-up animate-pulse"></span>
+                    <span class="h-1.5 w-1.5 rounded-full bg-up animate-pulse ml-1"></span>
                 </button>
             </div>
 
@@ -262,7 +260,7 @@
                 </table>
 
                 <div class="pt-2 border-t border-theme">
-                    <a href="{{ route('paper-trading.index') }}" class="w-full block text-center py-1.5 rounded bg-brand hover:bg-brand-hover text-white text-xs font-semibold transition-colors">
+                    <a href="{{ route('paper-trading.index') }}" class="btn btn-primary w-full text-xs text-center block">
                         Simulasi Order Beli / Jual
                     </a>
                 </div>
@@ -286,8 +284,8 @@
                                   :class="analysisData && analysisData.signal_type && analysisData.signal_type.includes('BUY') ? 'text-up bg-up/10 border border-up/30' : (analysisData && analysisData.signal_type && analysisData.signal_type.includes('SELL') ? 'text-down bg-down/10 border border-down/30' : 'text-muted bg-panel border-theme')"
                                   x-text="analysisData?.signal_type || 'NETRAL'"></span>
                             <div class="text-[11px] font-mono">
-                                <span class="text-muted">Akurasi: </span>
-                                <strong class="text-main" x-text="(analysisData?.confidence_score || 0) + '%'"></strong>
+                                <span class="text-muted" title="Skor gabungan indikator, bukan probabilitas profit">Skor Konfluensi: </span>
+                                <strong class="text-main" x-text="(analysisData?.confidence_score || 0) + '/100'"></strong>
                             </div>
                         </div>
                         <p class="text-[11px] text-muted leading-relaxed" x-text="analysisData?.notes || ''"></p>

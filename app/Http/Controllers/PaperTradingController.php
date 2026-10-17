@@ -62,6 +62,13 @@ class PaperTradingController extends Controller
         ]);
 
         $stock = Stock::findOrFail($request->stock_id);
+        $category = $stock->category ?? 'idx';
+        $isLongOnly = config("trading.categories.{$category}", 'long_only') === 'long_only';
+
+        if ($isLongOnly && strtoupper($request->trade_type) === 'SELL') {
+            return back()->with('error', 'Instrumen saham IDX hanya mendukung posisi BUY.')->withErrors(['trade_type' => 'Instrumen saham IDX hanya mendukung posisi BUY.']);
+        }
+
         $entryPrice = $request->filled('entry_price') ? (float)$request->entry_price : (float)$stock->current_price;
         $totalInvested = $entryPrice * (int)$request->shares_count;
 
@@ -82,7 +89,7 @@ class PaperTradingController extends Controller
             ->with('success', "Order Paper Trade untuk {$stock->symbol} berhasil dieksekusi!");
     }
 
-    public function closeTrade($id)
+    public function closeTrade(Request $request, $id)
     {
         $trade = PaperTrade::with('stock')->findOrFail($id);
         if ($trade->status === 'CLOSED') {
@@ -98,17 +105,28 @@ class PaperTradingController extends Controller
             ? round(($pnl / $trade->total_invested) * 100, 2)
             : 0;
 
+        $reason = $request->input('close_reason');
+        if (!in_array($reason, ['TAKE_PROFIT', 'CUT_LOSS', 'MANUAL'])) {
+            if ($trade->take_profit && (($trade->trade_type === 'BUY' && $exitPrice >= $trade->take_profit) || ($trade->trade_type === 'SELL' && $exitPrice <= $trade->take_profit))) {
+                $reason = 'TAKE_PROFIT';
+            } elseif ($trade->stop_loss && (($trade->trade_type === 'BUY' && $exitPrice <= $trade->stop_loss) || ($trade->trade_type === 'SELL' && $exitPrice >= $trade->stop_loss))) {
+                $reason = 'CUT_LOSS';
+            } else {
+                $reason = 'MANUAL';
+            }
+        }
+
         $trade->update([
             'exit_price' => $exitPrice,
             'status' => 'CLOSED',
             'realized_pnl' => $pnl,
             'realized_pnl_percent' => $pnlPercent,
-            'close_reason' => 'MANUAL',
+            'close_reason' => $reason,
             'closed_at' => now(),
         ]);
 
         return redirect()->route('paper-trading.index')
-            ->with('success', "Posisi {$trade->stock->symbol} berhasil ditutup dengan PnL: " . ($pnl >= 0 ? '+' : '') . number_format($pnl, 0, ',', '.') . " ({$pnlPercent}%)");
+            ->with('success', "Posisi {$trade->stock->symbol} berhasil ditutup ({$reason}) dengan PnL: " . ($pnl >= 0 ? '+' : '') . number_format($pnl, 0, ',', '.') . " ({$pnlPercent}%)");
     }
 
     public function reset()

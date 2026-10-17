@@ -16,14 +16,14 @@
             <div class="flex items-center gap-2">
                 <form action="{{ route('paper-trading.reset') }}" method="POST" onsubmit="return confirm('Reset seluruh saldo dan transaksi portofolio?');">
                     @csrf
-                    <button type="submit" class="px-2.5 py-1 rounded bg-panel hover:bg-main text-muted hover:text-main text-xs font-mono border border-theme transition-colors">
+                    <button type="submit" class="btn btn-secondary text-xs">
                         Reset Modal
                     </button>
                 </form>
 
                 <button 
                     @click="openNewOrderModal = true"
-                    class="px-3 py-1 rounded bg-brand hover:bg-brand-hover text-white text-xs font-semibold flex items-center gap-1 transition-colors"
+                    class="btn btn-primary text-xs"
                 >
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
@@ -127,10 +127,15 @@
                                 </div>
                             </td>
                             <td class="py-2 px-3 text-right font-sans">
-                                <form action="{{ route('paper-trading.close', $trade->id) }}" method="POST" onsubmit="return confirm('Tutup posisi trade ini sekarang?');">
+                                <form action="{{ route('paper-trading.close', $trade->id) }}" method="POST" class="flex items-center justify-end gap-1">
                                     @csrf
-                                    <button type="submit" class="px-2 py-0.5 rounded text-down hover:bg-down/10 font-semibold text-[11px] border border-down/30 transition-colors">
-                                        Tutup Posisi
+                                    <select name="close_reason" class="text-[10px] bg-panel border border-theme rounded px-1 py-0.5 text-muted">
+                                        <option value="MANUAL">MANUAL</option>
+                                        <option value="TAKE_PROFIT">TAKE_PROFIT</option>
+                                        <option value="CUT_LOSS">CUT_LOSS</option>
+                                    </select>
+                                    <button type="submit" class="btn btn-danger text-[11px] py-0.5 px-2">
+                                        Jual
                                     </button>
                                 </form>
                             </td>
@@ -240,8 +245,8 @@
                     <div>
                         <label class="block text-[11px] text-muted mb-1">Tipe Order</label>
                         <select name="trade_type" class="w-full bg-panel border border-theme rounded px-2.5 py-1 font-mono text-main focus:outline-none focus:border-brand">
-                            <option value="BUY">BUY (Beli Saham)</option>
-                            <option value="SELL">SELL (Jual / Short)</option>
+                            <option value="BUY">BUY (Beli Saham / Pair)</option>
+                            <option value="SELL">SELL (Khusus Forex / Commodity)</option>
                         </select>
                     </div>
                     <div>
@@ -251,8 +256,8 @@
                 </div>
 
                 <div class="pt-2 flex items-center justify-end gap-2">
-                    <button type="button" @click="openNewOrderModal = false" class="px-3 py-1 rounded text-muted hover:text-main">Batal</button>
-                    <button type="submit" class="px-3 py-1 rounded bg-brand hover:bg-brand-hover text-white font-semibold shadow">Eksekusi Trade</button>
+                    <button type="button" @click="openNewOrderModal = false" class="btn btn-ghost text-xs">Batal</button>
+                    <button type="submit" class="btn btn-primary text-xs shadow">Eksekusi Trade</button>
                 </div>
             </form>
         </div>

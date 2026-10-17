@@ -106,6 +106,224 @@
         .text-down { color: var(--market-down); }
         .text-accent { color: var(--accent); }
         .bg-accent { background-color: var(--accent); }
+
+        /* Component: Buttons & Pills */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.375rem;
+            padding: 0.375rem 0.75rem;
+            font-size: 0.8125rem;
+            font-weight: 500;
+            line-height: 1.25;
+            border-radius: 0.375rem;
+            border: 1px solid transparent;
+            cursor: pointer;
+            user-select: none;
+            text-decoration: none;
+            white-space: nowrap;
+            transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, filter 150ms ease;
+        }
+
+        .btn:active:not(:disabled) {
+            transform: scale(0.98);
+        }
+
+        .btn:focus-visible {
+            outline: none;
+            box-shadow: 0 0 0 2px var(--bg-main), 0 0 0 4px var(--accent);
+        }
+
+        .btn:disabled,
+        .btn[disabled] {
+            opacity: 0.5;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        .btn.loading {
+            position: relative;
+            pointer-events: none;
+            color: transparent !important;
+        }
+
+        .btn.loading::after {
+            content: '';
+            position: absolute;
+            width: 1rem;
+            height: 1rem;
+            top: calc(50% - 0.5rem);
+            left: calc(50% - 0.5rem);
+            border: 2px solid currentColor;
+            border-right-color: transparent;
+            border-radius: 50%;
+            animation: btn-spin 0.6s linear infinite;
+        }
+
+        @keyframes btn-spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .btn-primary {
+            background-color: var(--accent);
+            color: #FFFFFF;
+            border-color: var(--accent);
+        }
+        @media (hover: hover) {
+            .btn-primary:hover:not(:disabled) {
+                background-color: var(--accent-hover);
+                border-color: var(--accent-hover);
+            }
+        }
+        .btn-primary:active:not(:disabled) {
+            filter: brightness(0.92);
+        }
+
+        .btn-secondary {
+            background-color: var(--bg-panel);
+            color: var(--text-primary);
+            border-color: var(--border-color);
+        }
+        @media (hover: hover) {
+            .btn-secondary:hover:not(:disabled) {
+                filter: brightness(1.08);
+                border-color: var(--text-secondary);
+            }
+            .dark .btn-secondary:hover:not(:disabled) {
+                filter: brightness(1.15);
+                border-color: var(--text-secondary);
+            }
+        }
+        .btn-secondary:active:not(:disabled) {
+            filter: brightness(0.92);
+        }
+
+        .btn-danger {
+            background-color: var(--market-down);
+            color: #FFFFFF;
+            border-color: var(--market-down);
+        }
+        @media (hover: hover) {
+            .btn-danger:hover:not(:disabled) {
+                filter: brightness(1.08);
+            }
+        }
+        .btn-danger:active:not(:disabled) {
+            filter: brightness(0.92);
+        }
+
+        .btn-ghost {
+            background-color: transparent;
+            color: var(--text-secondary);
+            border-color: transparent;
+        }
+        @media (hover: hover) {
+            .btn-ghost:hover:not(:disabled) {
+                color: var(--text-primary);
+                background-color: var(--bg-panel);
+            }
+        }
+        .btn-ghost:active:not(:disabled) {
+            filter: brightness(0.92);
+        }
+
+        .btn-icon {
+            padding: 0.375rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 0.375rem;
+            background-color: transparent;
+            color: var(--text-secondary);
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, filter 150ms ease;
+        }
+        @media (hover: hover) {
+            .btn-icon:hover:not(:disabled) {
+                color: var(--text-primary);
+                background-color: var(--bg-panel);
+            }
+        }
+        .btn-icon:active:not(:disabled) {
+            transform: scale(0.98);
+        }
+        .btn-icon:focus-visible {
+            outline: none;
+            box-shadow: 0 0 0 2px var(--bg-main), 0 0 0 4px var(--accent);
+        }
+        .btn-icon:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.25rem;
+            padding: 0.2rem 0.55rem;
+            font-size: 0.6875rem;
+            font-weight: 500;
+            line-height: 1.2;
+            border-radius: 9999px;
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-panel);
+            color: var(--text-secondary);
+            cursor: pointer;
+            user-select: none;
+            text-decoration: none;
+            white-space: nowrap;
+            transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, filter 150ms ease;
+        }
+        @media (hover: hover) {
+            .pill:hover:not(:disabled) {
+                color: var(--text-primary);
+                border-color: var(--text-secondary);
+                filter: brightness(1.08);
+            }
+        }
+        .pill:active:not(:disabled) {
+            transform: scale(0.98);
+            filter: brightness(0.92);
+        }
+        .pill:focus-visible {
+            outline: none;
+            box-shadow: 0 0 0 2px var(--bg-main), 0 0 0 3px var(--accent);
+        }
+        .pill.active,
+        .pill-active {
+            background-color: var(--accent);
+            color: #FFFFFF;
+            border-color: var(--accent);
+        }
+        @media (hover: hover) {
+            .pill.active:hover:not(:disabled),
+            .pill-active:hover:not(:disabled) {
+                background-color: var(--accent-hover);
+                border-color: var(--accent-hover);
+            }
+        }
+        .pill-inactive {
+            background-color: var(--bg-panel);
+            color: var(--text-secondary);
+            border-color: var(--border-color);
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .btn, .btn-icon, .pill {
+                transition: none !important;
+                transform: none !important;
+            }
+        }
+
+        /* Ganti semua font-mono menjadi Inter dengan tabular-nums */
+        .font-mono {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+            font-variant-numeric: tabular-nums;
+        }
     </style>
 
     <script>
@@ -158,8 +376,8 @@
     <header class="sticky top-0 z-40 bg-surface/95 backdrop-blur-md border-b border-theme">
         <div class="max-w-[1560px] mx-auto px-3 sm:px-4 h-12 flex items-center justify-between">
             
-            <!-- Left: Logo & Search Box with Suggestions -->
-            <div class="flex items-center gap-6">
+            <!-- Left: Logo, Market Switcher & Search Box with Suggestions -->
+            <div class="flex items-center gap-4 sm:gap-6">
                 <a href="{{ route('dashboard') }}" class="flex items-center gap-2">
                     <div class="h-6 w-6 rounded bg-brand flex items-center justify-center">
                         <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -168,6 +386,12 @@
                     </div>
                     <span class="font-semibold text-sm text-main tracking-tight">SahamVision</span>
                 </a>
+
+                <!-- Pengalih Saham | Forex -->
+                <div class="inline-flex p-0.5 rounded-full bg-panel border border-theme text-xs">
+                    <a href="{{ route('stocks.show', 'BBCA.JK') }}" class="pill {{ !request()->routeIs('forex.*') ? 'active' : '' }}">Saham</a>
+                    <a href="{{ route('forex.index') }}" class="pill {{ request()->routeIs('forex.*') ? 'active' : '' }}">Forex</a>
+                </div>
 
                 <!-- Kotak Pencarian Emiten dengan Auto-Saran -->
                 <div class="relative" x-data="{
@@ -208,7 +432,12 @@
                     },
                     selectActive() {
                         if (this.activeIdx >= 0 && this.results[this.activeIdx]) {
-                            window.location.href = '/stocks/' + this.results[this.activeIdx].full_symbol;
+                            const it = this.results[this.activeIdx];
+                            if (it.category === 'forex' || it.category === 'commodity') {
+                                window.location.href = '/forex/' + it.symbol;
+                            } else {
+                                window.location.href = '/stocks/' + it.full_symbol;
+                            }
                         }
                     }
                 }"
@@ -226,8 +455,8 @@
                             @keydown.arrow-down.prevent="moveDown()"
                             @keydown.arrow-up.prevent="moveUp()"
                             @keydown.enter.prevent="selectActive()"
-                            placeholder="Cari kode atau nama emiten BEI... (/)"
-                            class="w-48 sm:w-72 bg-panel border border-theme rounded px-2.5 py-1 text-xs text-main placeholder-muted focus:outline-none focus:border-brand font-mono tabular-nums transition-all"
+                            placeholder="Cari emiten BEI / pair forex (EUR/USD, XAU)... (/)"
+                            class="w-48 sm:w-72 bg-panel border border-theme rounded px-2.5 py-1 text-xs text-main placeholder-muted focus:outline-none focus:border-brand tabular-nums transition-all"
                         >
                         <svg class="w-3.5 h-3.5 text-muted absolute right-2.5 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -247,15 +476,16 @@
                                     <span x-show="loading" class="text-brand animate-pulse">Memuat...</span>
                                 </div>
                                 <template x-for="(item, idx) in results" :key="item.full_symbol">
-                                    <a :href="'/stocks/' + item.full_symbol"
+                                    <a :href="(item.category === 'forex' || item.category === 'commodity') ? '/forex/' + item.symbol : '/stocks/' + item.full_symbol"
                                        :class="activeIdx === idx ? 'bg-panel' : ''"
                                        class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors">
                                         <div>
                                             <div class="flex items-center gap-1.5">
-                                                <span class="font-semibold text-main font-mono" x-text="item.symbol"></span>
-                                                <span x-show="item.board" class="text-[9px] px-1 rounded uppercase font-mono bg-panel text-muted border border-theme" x-text="item.board"></span>
-                                                <span x-show="item.data_source === 'estimate'" class="text-[9px] px-1 rounded bg-panel text-brand border border-brand">Est</span>
-                                                <span x-show="item.data_source === 'simulated'" class="text-[9px] px-1 rounded bg-panel text-muted border border-theme">Sim</span>
+                                                <span class="font-semibold text-main" x-text="item.provider_symbol || item.symbol"></span>
+                                                <span class="pill text-[9px]" :class="item.type_badge === 'Forex' ? 'bg-amber-500/10 text-amber-500 border-amber-500/30' : 'bg-brand/10 text-brand border-brand/30'" x-text="item.type_badge || 'Saham'"></span>
+                                                <span x-show="item.board" class="pill text-[9px]" x-text="item.board"></span>
+                                                <span x-show="item.data_source === 'estimate'" class="pill text-[9px] text-brand border-brand">Est</span>
+                                                <span x-show="item.data_source === 'simulated'" class="pill text-[9px] text-muted">Sim</span>
                                             </div>
                                             <div class="text-muted text-[11px] truncate max-w-[160px]" x-text="item.name"></div>
                                         </div>
@@ -275,29 +505,44 @@
 
                         <template x-if="query.trim().length === 0">
                             <div>
-                        <div class="px-2.5 py-1 text-[10px] text-muted uppercase font-semibold">Emiten Populer</div>
+                                <div class="px-2.5 py-1 text-[10px] text-muted uppercase font-semibold">Emiten Populer</div>
                                 <a href="{{ route('stocks.show', 'BBCA.JK') }}" class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors">
-                                    <span class="font-semibold text-main font-mono">BBCA</span>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-semibold text-main">BBCA</span>
+                                        <span class="pill text-[9px]">Saham</span>
+                                    </div>
                                     <span class="text-muted text-[11px]">Bank Central Asia Tbk</span>
                                     <span class="text-down tabular-nums font-semibold">5.400 <span class="text-[9px]">*Est</span></span>
                                 </a>
                                 <a href="{{ route('stocks.show', 'BBRI.JK') }}" class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors">
-                                    <span class="font-semibold text-main font-mono">BBRI</span>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-semibold text-main">BBRI</span>
+                                        <span class="pill text-[9px]">Saham</span>
+                                    </div>
                                     <span class="text-muted text-[11px]">Bank Rakyat Indonesia</span>
                                     <span class="text-down tabular-nums font-semibold">2.730 <span class="text-[9px]">*Est</span></span>
                                 </a>
                                 <a href="{{ route('stocks.show', 'BMRI.JK') }}" class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors">
-                                    <span class="font-semibold text-main font-mono">BMRI</span>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-semibold text-main">BMRI</span>
+                                        <span class="pill text-[9px]">Saham</span>
+                                    </div>
                                     <span class="text-muted text-[11px]">Bank Mandiri</span>
                                     <span class="text-down tabular-nums font-semibold">3.500 <span class="text-[9px]">*Est</span></span>
                                 </a>
                                 <a href="{{ route('stocks.show', 'ASII.JK') }}" class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors">
-                                    <span class="font-semibold text-main font-mono">ASII</span>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-semibold text-main">ASII</span>
+                                        <span class="pill text-[9px]">Saham</span>
+                                    </div>
                                     <span class="text-muted text-[11px]">Astra International Tbk</span>
                                     <span class="text-down tabular-nums font-semibold">4.190</span>
                                 </a>
                                 <a href="{{ route('stocks.show', 'TLKM.JK') }}" class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors">
-                                    <span class="font-semibold text-main font-mono">TLKM</span>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="font-semibold text-main">TLKM</span>
+                                        <span class="pill text-[9px]">Saham</span>
+                                    </div>
                                     <span class="text-muted text-[11px]">Telkom Indonesia</span>
                                     <span class="text-down tabular-nums font-semibold">Simulasi</span>
                                 </a>
@@ -335,7 +580,7 @@
                 <!-- Theme Toggle Button (Dark / Light) -->
                 <button 
                     @click="toggleTheme()" 
-                    class="p-1.5 rounded hover:bg-panel text-muted hover:text-main transition-colors border border-theme"
+                    class="btn-icon border border-theme"
                     title="Ganti Tema (Gelap / Terang)"
                 >
                     <!-- Sun icon when dark -->
@@ -353,7 +598,7 @@
                 </button>
 
                 <!-- Simulasi Order CTA Button -->
-                <a href="{{ route('paper-trading.index') }}" class="px-2.5 py-1 rounded bg-brand hover:bg-brand-hover text-white text-xs font-semibold transition-colors flex items-center gap-1">
+                <a href="{{ route('paper-trading.index') }}" class="btn btn-primary text-xs">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                     </svg>

@@ -16,6 +16,7 @@
         changePrice: {{ (float) ($stock->change_price ?? 0) }},
         changePercent: {{ (float) ($stock->change_percent ?? 0) }},
         dataSource: @json($stock->data_source ?? 'simulated'),
+        isMarketOpen: @json((bool) config('market.market_open', false)),
         orderbook: @json($orderbook),
         candles: @json($candleData),
         analysis: @json($analysis)
@@ -35,15 +36,20 @@
                     <span class="text-[10px] px-1.5 py-0.2 rounded font-mono uppercase bg-panel text-muted border border-theme">
                         {{ $stock->category }}
                     </span>
-                    <span class="text-[10px] px-1.5 py-0.2 rounded font-mono uppercase text-up bg-up/10 border border-up/20 font-semibold">
-                        Akurasi {{ $stock->accuracy_rating }}%
+                    <span class="text-[10px] px-1.5 py-0.2 rounded font-mono uppercase text-up bg-up/10 border border-up/20 font-semibold" title="Skor gabungan indikator, bukan probabilitas profit">
+                        Skor Konfluensi: {{ $stock->accuracy_rating }}/100
                     </span>
                     <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium border"
-                          :class="dataSource === 'live' || dataSource === 'verified' ? 'text-up bg-up/10 border-up/30' : 'text-muted bg-panel border-theme'">
+                          :class="dataSource === 'verified' ? 'text-up bg-up/10 border-up/30' : (dataSource === 'delayed' ? 'text-yellow-400 bg-yellow-400/10 border-yellow-400/30' : 'text-muted bg-panel border-theme')">
                         <span class="h-1.5 w-1.5 rounded-full"
-                              :class="dataSource === 'live' || dataSource === 'verified' ? 'bg-up animate-pulse' : 'bg-muted'"></span>
-                        <span x-text="dataSource === 'live' ? 'LIVE (15m delay)' : (dataSource === 'verified' ? 'LIVE BEI' : 'SIMULASI')"></span>
+                              :class="dataSource === 'verified' ? 'bg-up' : (dataSource === 'delayed' ? 'bg-yellow-400' : 'bg-muted')"></span>
+                        <span x-text="dataSource === 'verified' ? 'Terverifikasi' : (dataSource === 'delayed' ? 'Tertunda ~15 mnt' : (dataSource === 'estimate' ? 'Estimasi' : 'Simulasi'))"></span>
                     </span>
+                    @if($stock->last_price_sync_at)
+                        <span class="text-[10px] text-muted font-mono">
+                            {{ $stock->last_price_sync_at->format('H:i') }} WIB
+                        </span>
+                    @endif
                 </div>
                 <div class="text-xs text-muted mt-0.5">
                     {{ $stock->name }} &bull; <span class="text-main">{{ $stock->sector }}</span>
@@ -65,7 +71,7 @@
 
                 <button 
                     @click="openOrderModal = true"
-                    class="px-3.5 py-1.5 rounded bg-brand hover:bg-brand-hover text-white font-semibold text-xs transition-colors flex items-center gap-1.5"
+                    class="btn btn-primary text-xs"
                 >
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
@@ -76,7 +82,7 @@
         </div>
 
         <!-- 7 Tabs Navigation (Stockbit Style: Ringkasan, Grafik, Analisa, Fundamental, Laporan Keuangan, Berita, Aksi Korporasi) -->
-        <div class="flex items-center gap-1 mt-3 pt-2.5 border-t border-theme text-xs overflow-x-auto whitespace-nowrap">
+        <div class="flex items-center gap-1.5 mt-3 pt-2.5 border-t border-theme text-xs overflow-x-auto whitespace-nowrap">
             <template x-for="t in [
                 { id: 'ringkasan', label: 'Ringkasan' },
                 { id: 'grafik', label: 'Grafik Interaktif' },
@@ -88,8 +94,7 @@
             ]" :key="t.id">
                 <button 
                     @click="activeTab = t.id" 
-                    :class="activeTab === t.id ? 'bg-panel text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main'"
-                    class="px-3 py-1.5 rounded transition-colors text-xs"
+                    :class="activeTab === t.id ? 'pill active' : 'pill'"
                     x-text="t.label"
                 ></button>
             </template>
@@ -135,9 +140,10 @@
                 <div class="flex items-center justify-between pb-1.5 border-b border-theme text-xs font-mono">
                     <div class="flex items-center gap-2">
                         <span class="font-semibold text-main">Orderbook (Antrian Bid &amp; Offer)</span>
-                        <span class="h-1.5 w-1.5 rounded-full bg-up animate-pulse" title="Realtime orderbook aktif"></span>
+                        <span class="pill text-[10px]" :class="ob.is_market_open ? 'bg-up/10 text-up border-up/30' : 'bg-muted/10 text-muted border-theme'" x-text="ob.badge || '{{ $orderbook['badge'] ?? 'Tertunda' }}'"></span>
+                        <span x-show="!ob.is_market_open" class="text-[10px] text-down font-medium">(Pasar tutup)</span>
                     </div>
-                    <span class="text-[10px] text-up font-semibold" x-text="ob.status">{{ $orderbook['status'] }}</span>
+                    <span class="text-[10px] text-muted tabular-nums" x-text="ob.updated_at ? 'Update ' + ob.updated_at : '{{ $orderbook['updated_at'] ?? '' }}'"></span>
                 </div>
 
                 <div class="flex items-center justify-between text-[11px] font-mono tabular-nums">
@@ -190,43 +196,64 @@
                     <div class="flex items-center justify-between pb-1.5 border-b border-theme">
                         <span class="font-semibold text-xs text-main">Rencana Perdagangan (Trade Plan)</span>
                         <div class="flex items-center gap-1.5 font-mono text-xs">
-                            <span class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase {{ str_contains($analysis['signal_type'], 'BUY') ? 'text-up bg-up/10 border border-up/20' : 'text-down bg-down/10 border border-down/20' }}">
+                            <span class="px-2 py-0.5 rounded text-[10px] font-semibold uppercase {{ str_contains($analysis['signal_type'], 'BUY') ? 'text-up bg-up/10 border border-up/20' : ($analysis['signal_type'] === 'AVOID' ? 'text-down bg-down/10 border border-down/20' : 'text-muted bg-panel border-theme') }}">
                                 {{ $analysis['signal_type'] }}
                             </span>
-                            <span class="text-up font-semibold text-[11px]">{{ $analysis['confidence_score'] }}% Akurasi</span>
+                            <span class="text-up font-semibold text-[11px]" title="Skor gabungan indikator, bukan probabilitas profit">Skor Konfluensi: {{ $analysis['confidence_score'] }}/100</span>
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-2 text-xs font-mono tabular-nums bg-panel p-2 rounded border border-theme">
-                        <div>
-                            <span class="text-muted text-[10px] uppercase block">Level Entry Disarankan</span>
-                            <span class="font-semibold text-main block mt-0.5">
-                                {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['entry_price'], 0, ',', '.') : '$' . number_format($analysis['entry_price'], 2) }}
-                            </span>
+                    @if(in_array($analysis['signal_type'], ['AVOID', 'NEUTRAL']) || empty($analysis['entry_price']))
+                        <div class="bg-panel p-3 rounded border border-theme text-xs space-y-1">
+                            <div class="font-semibold text-muted uppercase tracking-wider text-[11px]">Belum ada setup beli</div>
+                            @if(!empty($analysis['stop_loss']))
+                                <div class="text-[11px] text-down">
+                                    Referensi Cut Loss: {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['stop_loss'], 0, ',', '.') : '$' . number_format($analysis['stop_loss'], 2) }}
+                                </div>
+                            @endif
+                            <p class="text-[11px] text-muted leading-relaxed">{{ $analysis['notes'] }}</p>
                         </div>
-                        <div>
-                            <span class="text-down text-[10px] uppercase block">Stop Loss (Invalidasi)</span>
-                            <span class="font-semibold text-down block mt-0.5">
-                                {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['stop_loss'], 0, ',', '.') : '$' . number_format($analysis['stop_loss'], 2) }}
-                            </span>
+                    @else
+                        @php
+                            $entry = (float) $analysis['entry_price'];
+                            $slPct = $entry > 0 ? round((($analysis['stop_loss'] - $entry) / $entry) * 100, 1) : 0;
+                            $tp1Pct = $entry > 0 ? round((($analysis['take_profit_1'] - $entry) / $entry) * 100, 1) : 0;
+                            $tp2Pct = $entry > 0 ? round((($analysis['take_profit_2'] - $entry) / $entry) * 100, 1) : 0;
+                        @endphp
+                        <div class="grid grid-cols-2 gap-2 text-xs font-mono tabular-nums bg-panel p-2 rounded border border-theme">
+                            <div>
+                                <span class="text-muted text-[10px] uppercase block">AREA BELI</span>
+                                <span class="font-semibold text-main block mt-0.5">
+                                    {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['entry_price'], 0, ',', '.') : '$' . number_format($analysis['entry_price'], 2) }}
+                                </span>
+                            </div>
+                            <div>
+                                <span class="text-down text-[10px] uppercase block">CUT LOSS ({{ $slPct }}%)</span>
+                                <span class="font-semibold text-down block mt-0.5">
+                                    {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['stop_loss'], 0, ',', '.') : '$' . number_format($analysis['stop_loss'], 2) }}
+                                </span>
+                            </div>
+                            <div>
+                                <span class="text-up text-[10px] uppercase block">TARGET TP 1 (+{{ $tp1Pct }}%)</span>
+                                <span class="font-semibold text-up block mt-0.5">
+                                    {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_1'], 0, ',', '.') : '$' . number_format($analysis['take_profit_1'], 2) }}
+                                </span>
+                            </div>
+                            <div>
+                                <span class="text-up text-[10px] uppercase block">TARGET TP 2 (+{{ $tp2Pct }}%)</span>
+                                <span class="font-semibold text-up block mt-0.5">
+                                    {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_2'], 0, ',', '.') : '$' . number_format($analysis['take_profit_2'], 2) }}
+                                </span>
+                            </div>
                         </div>
-                        <div>
-                            <span class="text-up text-[10px] uppercase block">Target TP1 (1 : 1.5)</span>
-                            <span class="font-semibold text-up block mt-0.5">
-                                {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_1'], 0, ',', '.') : '$' . number_format($analysis['take_profit_1'], 2) }}
-                            </span>
-                        </div>
-                        <div>
-                            <span class="text-up text-[10px] uppercase block">Target TP2 (1 : 2.5)</span>
-                            <span class="font-semibold text-up block mt-0.5">
-                                {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_2'], 0, ',', '.') : '$' . number_format($analysis['take_profit_2'], 2) }}
-                            </span>
-                        </div>
-                    </div>
 
-                    <div class="text-[11px] text-muted leading-relaxed">
-                        {{ $analysis['notes'] }}
-                    </div>
+                        <div class="text-[11px] text-muted leading-relaxed">
+                            {{ $analysis['notes'] }}
+                        </div>
+                    @endif
+
+                    <div class="text-[10px] text-muted italic">Bukan rekomendasi investasi.</div>
+
                     <div class="pt-1.5 border-t border-theme/60 flex items-center justify-between text-xs">
                         <span class="text-muted text-[11px]">Rincian {{ count($analysis['confluence_factors'] ?? []) }} faktor konfluensi terdeteksi</span>
                         <button @click="activeTab = 'analisa'" class="text-brand hover:underline font-semibold text-[11px] flex items-center gap-1">
@@ -278,13 +305,12 @@
         <div class="bg-surface border border-theme rounded overflow-hidden flex flex-col h-[650px]">
             
             <!-- Toolbar Timeframe & Indicators -->
-            <div class="px-3 py-1.5 border-b border-theme flex flex-wrap items-center justify-between text-xs bg-panel">
-                <div class="flex items-center gap-1 font-mono text-[11px]">
+            <div class="px-3 py-1.5 border-b border-theme flex flex-wrap items-center justify-between text-xs bg-panel gap-2">
+                <div class="flex items-center gap-1 text-[11px]">
                     <template x-for="tf in timeframes" :key="tf.key">
                         <button 
                             @click="setTimeframe(tf.key)" 
-                            :class="timeframe === tf.key ? 'text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main'"
-                            class="px-1.5 py-0.5 transition-colors"
+                            :class="timeframe === tf.key ? 'pill active' : 'pill'"
                             x-text="tf.label"
                         ></button>
                     </template>
@@ -292,12 +318,10 @@
 
                 <div class="flex items-center gap-3 text-xs">
                     <!-- Chart Type -->
-                    <div class="flex items-center gap-1 font-mono text-[11px]">
-                        <button @click="chartType = 'candlestick'; renderDetailChart()" :class="chartType === 'candlestick' ? 'text-brand font-semibold' : 'text-muted hover:text-main'">Candle</button>
-                        <span class="text-muted">|</span>
-                        <button @click="chartType = 'line'; renderDetailChart()" :class="chartType === 'line' ? 'text-brand font-semibold' : 'text-muted hover:text-main'">Line</button>
-                        <span class="text-muted">|</span>
-                        <button @click="chartType = 'area'; renderDetailChart()" :class="chartType === 'area' ? 'text-brand font-semibold' : 'text-muted hover:text-main'">Area</button>
+                    <div class="flex items-center gap-1 text-[11px]">
+                        <button @click="chartType = 'candlestick'; renderDetailChart()" :class="chartType === 'candlestick' ? 'pill active' : 'pill'">Candle</button>
+                        <button @click="chartType = 'line'; renderDetailChart()" :class="chartType === 'line' ? 'pill active' : 'pill'">Line</button>
+                        <button @click="chartType = 'area'; renderDetailChart()" :class="chartType === 'area' ? 'pill active' : 'pill'">Area</button>
                     </div>
 
                     <span class="text-muted">|</span>
@@ -341,57 +365,78 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-2 font-mono text-xs">
-                    <span class="text-muted">Skor Akurasi Konfluensi:</span>
+                    <span class="text-muted" title="Skor gabungan indikator, bukan probabilitas profit">Skor Konfluensi:</span>
                     <span class="text-base font-bold {{ $analysis['confidence_score'] >= 75 ? 'text-up' : 'text-main' }}">
-                        {{ $analysis['confidence_score'] }}%
+                        {{ $analysis['confidence_score'] }}/100
                     </span>
                 </div>
             </div>
 
             <!-- Trade Plan Targets -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono tabular-nums text-xs">
-                <div class="bg-panel p-2.5 rounded border border-theme">
-                    <span class="text-[10px] text-muted uppercase block">Entry Disarankan</span>
-                    <span class="font-bold text-main block mt-1">
-                        {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['entry_price'], 0, ',', '.') : '$' . number_format($analysis['entry_price'], 2) }}
-                    </span>
+            @if(in_array($analysis['signal_type'], ['AVOID', 'NEUTRAL']) || empty($analysis['entry_price']))
+                <div class="bg-panel p-3 rounded border border-theme text-xs space-y-1 font-mono">
+                    <div class="font-semibold text-muted uppercase tracking-wider text-[11px]">Belum ada setup beli</div>
+                    @if(!empty($analysis['stop_loss']))
+                        <div class="text-[11px] text-down">
+                            Referensi Cut Loss: {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['stop_loss'], 0, ',', '.') : '$' . number_format($analysis['stop_loss'], 2) }}
+                        </div>
+                    @endif
                 </div>
-                <div class="bg-panel p-2.5 rounded border border-theme">
-                    <span class="text-[10px] text-down uppercase block">Stop Loss (Invalidasi)</span>
-                    <span class="font-bold text-down block mt-1">
-                        {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['stop_loss'], 0, ',', '.') : '$' . number_format($analysis['stop_loss'], 2) }}
-                    </span>
+            @else
+                @php
+                    $entry = (float) $analysis['entry_price'];
+                    $slPct = $entry > 0 ? round((($analysis['stop_loss'] - $entry) / $entry) * 100, 1) : 0;
+                    $tp1Pct = $entry > 0 ? round((($analysis['take_profit_1'] - $entry) / $entry) * 100, 1) : 0;
+                    $tp2Pct = $entry > 0 ? round((($analysis['take_profit_2'] - $entry) / $entry) * 100, 1) : 0;
+                    $tp3Pct = $entry > 0 ? round((($analysis['take_profit_3'] - $entry) / $entry) * 100, 1) : 0;
+                @endphp
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono tabular-nums text-xs">
+                    <div class="bg-panel p-2.5 rounded border border-theme">
+                        <span class="text-[10px] text-muted uppercase block">AREA BELI</span>
+                        <span class="font-bold text-main block mt-1">
+                            {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['entry_price'], 0, ',', '.') : '$' . number_format($analysis['entry_price'], 2) }}
+                        </span>
+                    </div>
+                    <div class="bg-panel p-2.5 rounded border border-theme">
+                        <span class="text-[10px] text-down uppercase block">CUT LOSS ({{ $slPct }}%)</span>
+                        <span class="font-bold text-down block mt-1">
+                            {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['stop_loss'], 0, ',', '.') : '$' . number_format($analysis['stop_loss'], 2) }}
+                        </span>
+                    </div>
+                    <div class="bg-panel p-2.5 rounded border border-theme">
+                        <span class="text-[10px] text-up uppercase block">TARGET TP 1 (+{{ $tp1Pct }}%)</span>
+                        <span class="font-bold text-up block mt-1">
+                            {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_1'], 0, ',', '.') : '$' . number_format($analysis['take_profit_1'], 2) }}
+                        </span>
+                    </div>
+                    <div class="bg-panel p-2.5 rounded border border-theme">
+                        <span class="text-[10px] text-up uppercase block">TARGET TP 2 (+{{ $tp2Pct }}%)</span>
+                        <span class="font-bold text-up block mt-1">
+                            {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_2'], 0, ',', '.') : '$' . number_format($analysis['take_profit_2'], 2) }}
+                        </span>
+                    </div>
+                    <div class="bg-panel p-2.5 rounded border border-theme">
+                        <span class="text-[10px] text-up uppercase block">TARGET TP 3 (+{{ $tp3Pct }}%)</span>
+                        <span class="font-bold text-up block mt-1">
+                            {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_3'], 0, ',', '.') : '$' . number_format($analysis['take_profit_3'], 2) }}
+                        </span>
+                    </div>
+                    <div class="bg-panel p-2.5 rounded border border-theme">
+                        <span class="text-[10px] text-muted uppercase block">Risk:Reward Ratio</span>
+                        <span class="font-bold text-main block mt-1">1 : {{ $analysis['risk_reward_ratio'] ?: '-' }}</span>
+                    </div>
                 </div>
-                <div class="bg-panel p-2.5 rounded border border-theme">
-                    <span class="text-[10px] text-up uppercase block">Target TP 1 (1:1.5)</span>
-                    <span class="font-bold text-up block mt-1">
-                        {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_1'], 0, ',', '.') : '$' . number_format($analysis['take_profit_1'], 2) }}
-                    </span>
-                </div>
-                <div class="bg-panel p-2.5 rounded border border-theme">
-                    <span class="text-[10px] text-up uppercase block">Target TP 2 (1:2.5)</span>
-                    <span class="font-bold text-up block mt-1">
-                        {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_2'], 0, ',', '.') : '$' . number_format($analysis['take_profit_2'], 2) }}
-                    </span>
-                </div>
-                <div class="bg-panel p-2.5 rounded border border-theme">
-                    <span class="text-[10px] text-up uppercase block">Target TP 3 (1:4.0)</span>
-                    <span class="font-bold text-up block mt-1">
-                        {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_3'], 0, ',', '.') : '$' . number_format($analysis['take_profit_3'], 2) }}
-                    </span>
-                </div>
-                <div class="bg-panel p-2.5 rounded border border-theme">
-                    <span class="text-[10px] text-muted uppercase block">Risk:Reward Ratio</span>
-                    <span class="font-bold text-main block mt-1">1 : {{ $analysis['risk_reward_ratio'] }}</span>
-                </div>
-            </div>
+            @endif
 
             <!-- Notes summary -->
-            <div class="bg-panel/50 border border-theme/60 rounded p-3 text-xs text-muted leading-relaxed flex items-start gap-2">
-                <svg class="w-4 h-4 text-brand shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <span>{{ $analysis['notes'] }}</span>
+            <div class="bg-panel/50 border border-theme/60 rounded p-3 text-xs text-muted leading-relaxed flex items-start justify-between gap-2">
+                <div class="flex items-start gap-2">
+                    <svg class="w-4 h-4 text-brand shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span>{{ $analysis['notes'] }}</span>
+                </div>
+                <span class="text-[10px] text-muted italic whitespace-nowrap">Bukan rekomendasi investasi.</span>
             </div>
         </div>
 
@@ -776,7 +821,7 @@
             <form action="{{ route('paper-trading.store') }}" method="POST" class="space-y-2.5 text-xs font-mono">
                 @csrf
                 <input type="hidden" name="stock_id" value="{{ $stock->id }}">
-                <input type="hidden" name="trade_type" value="{{ str_contains($analysis['signal_type'], 'BUY') ? 'BUY' : 'SELL' }}">
+                <input type="hidden" name="trade_type" value="{{ config('trading.' . ($stock->category ?? 'idx'), 'long_only') === 'long_short' ? (str_contains($analysis['signal_type'], 'BUY') ? 'BUY' : 'SELL') : 'BUY' }}">
                 <input type="hidden" name="signal_id" value="{{ $signal?->id }}">
 
                 <div>
@@ -803,8 +848,8 @@
                 </div>
 
                 <div class="pt-2 flex items-center justify-end gap-2">
-                    <button type="button" @click="openOrderModal = false" class="px-3 py-1 rounded text-muted hover:text-main">Batal</button>
-                    <button type="submit" class="px-3.5 py-1.5 rounded bg-brand hover:bg-brand-hover text-white font-semibold">Kirim Order</button>
+                    <button type="button" @click="openOrderModal = false" class="btn btn-ghost text-xs">Batal</button>
+                    <button type="submit" class="btn btn-primary text-xs">Kirim Order</button>
                 </div>
             </form>
         </div>
@@ -845,6 +890,7 @@
             stopLoss: Number(config.stopLoss || 0),
             targetPrice: Number(config.targetPrice || 0),
             currency: config.currency || 'IDR',
+            isMarketOpen: Boolean(config.isMarketOpen),
             ob: config.orderbook || { bids: [], offers: [], total_bid_lot: 0, total_offer_lot: 0, bid_pressure_percent: 50, offer_pressure_percent: 50, status: 'Normal' },
             candleData: Array.isArray(config.candles) ? config.candles : [],
             chartInstance: null,
@@ -887,11 +933,13 @@
                     });
                 }
 
-                // Periodic live quotes & orderbook polling every 10s for real-time tracking
-                this.pollTimer = setInterval(() => {
-                    this.fetchLiveQuote();
-                    this.fetchOrderbook();
-                }, 10000);
+                // Periodic live quotes & orderbook polling every 10s only when market open
+                if (this.isMarketOpen) {
+                    this.pollTimer = setInterval(() => {
+                        this.fetchLiveQuote();
+                        this.fetchOrderbook();
+                    }, 10000);
+                }
 
                 // Theme switch listener
                 window.addEventListener('theme-changed', (e) => {

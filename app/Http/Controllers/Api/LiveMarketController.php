@@ -7,6 +7,7 @@ use App\Models\Stock;
 use App\Services\StockDataService;
 use App\Services\TwelveDataService;
 use App\Services\YahooFinanceService;
+use App\Services\OrderBookProvider;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -59,23 +60,26 @@ class LiveMarketController extends Controller
         if ($request->boolean('live') && $symbols) {
             $activeSymbols = (clone $query)->pluck('symbol')->toArray();
             $batchQuotes = $this->yahooService->getBatchQuotes($activeSymbols);
-            foreach ($activeSymbols as $sym) {
-                $q = $batchQuotes[$sym] ?? null;
-                if ($q && $q['price'] > 0) {
-                    $stockObj = Stock::where('symbol', $sym)->first();
-                    if ($stockObj && $stockObj->data_source !== 'verified') {
-                        $close = (float) $q['price'];
-                        $prev  = (float) ($q['prev_close'] ?: $close);
-                        $stockObj->update([
-                            'current_price'   => $close,
-                            'previous_close'  => $prev,
-                            'change_price'    => round($close - $prev, 2),
-                            'change_percent'  => $prev > 0 ? round(($close - $prev) / $prev * 100, 2) : 0,
-                            'day_high'        => (float) $q['high'],
-                            'day_low'         => (float) $q['low'],
-                            'volume'          => (int) $q['volume'],
-                            'data_source'     => 'live',
-                        ]);
+            if (!empty($batchQuotes)) {
+                $stocksToUpdate = Stock::whereIn('symbol', array_keys($batchQuotes))->get()->keyBy('symbol');
+                foreach ($activeSymbols as $sym) {
+                    $q = $batchQuotes[$sym] ?? null;
+                    if ($q && $q['price'] > 0) {
+                        $stockObj = $stocksToUpdate->get($sym);
+                        if ($stockObj && $stockObj->data_source !== 'verified') {
+                            $close = (float) $q['price'];
+                            $prev  = (float) ($q['prev_close'] ?: $close);
+                            $stockObj->update([
+                                'current_price'   => $close,
+                                'previous_close'  => $prev,
+                                'change_price'    => round($close - $prev, 2),
+                                'change_percent'  => $prev > 0 ? round(($close - $prev) / $prev * 100, 2) : 0,
+                                'day_high'        => (float) $q['high'],
+                                'day_low'         => (float) $q['low'],
+                                'volume'          => (int) $q['volume'],
+                                'data_source'     => 'delayed',
+                            ]);
+                        }
                     }
                 }
             }
@@ -110,7 +114,7 @@ class LiveMarketController extends Controller
     }
 
     /**
-     * Ambil quote live satu saham dari Yahoo Finance.
+     * Ambil quote satu saham dari Yahoo Finance (delayed) atau database.
      * GET /api/v1/quote/{symbol}
      * Fallback ke data DB jika Yahoo Finance gagal.
      */
@@ -120,9 +124,10 @@ class LiveMarketController extends Controller
         $stock = Stock::where('symbol', $sym)
             ->orWhere('symbol', $sym . '.JK')
             ->orWhere('symbol', $sym . '-USD')
+            ->orWhere('provider_symbol', $sym)
             ->first();
 
-        $fullSymbol = $stock?->symbol ?? $sym;
+        $fullSymbol = $stock?->provider_symbol ?? $stock?->symbol ?? $sym;
 
         // Coba Yahoo Finance untuk saham BEI / Komoditas / Kripto
         $quote = $this->yahooService->getQuote($fullSymbol);
@@ -144,15 +149,15 @@ class LiveMarketController extends Controller
                     'day_high'        => (float) $quote['high'],
                     'day_low'         => (float) $quote['low'],
                     'volume'          => (int) $quote['volume'],
-                    'data_source'     => 'live',
+                    'data_source'     => 'delayed',
                 ]);
             }
 
             return response()->json([
                 'status'          => 'success',
                 'symbol'          => $stock?->clean_symbol ?? $sym,
-                'data_source'     => 'live',
-                'source_label'    => 'Yahoo Finance (delay ~15 mnt)',
+                'data_source'     => 'delayed',
+                'source_label'    => 'Tertunda ~15 mnt',
                 'price'           => $close,
                 'formatted_price' => $formattedPrice,
                 'change_price'    => round($close - $prev, 2),
@@ -197,9 +202,9 @@ class LiveMarketController extends Controller
     }
 
     /**
-     * Get live dynamic 10-level orderbook for a symbol
+     * Get live dynamic orderbook for a symbol via OrderBookProvider
      */
-    public function orderbook(string $symbol): JsonResponse
+    public function orderbook(string $symbol, OrderBookProvider $provider): JsonResponse
     {
         $sym = strtoupper(trim($symbol));
         $stock = Stock::where('symbol', $sym)
@@ -211,16 +216,27 @@ class LiveMarketController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Stock not found'], 404);
         }
 
-        $ob = $this->stockService->generateOrderbook($stock);
+        $ob = $provider->getOrderBook($stock);
 
         return response()->json([
-            'status'          => 'success',
-            'symbol'          => $stock->clean_symbol,
-            'price'           => (float) $stock->current_price,
-            'formatted_price' => $stock->formatted_price,
-            'change_price'    => (float) $stock->change_price,
-            'change_percent'  => (float) $stock->change_percent,
-            'data'            => $ob,
+            'status'                 => 'success',
+            'symbol'                 => $stock->clean_symbol,
+            'price'                  => (float) $stock->current_price,
+            'formatted_price'        => $stock->formatted_price,
+            'change_price'           => (float) $stock->change_price,
+            'change_percent'         => (float) $stock->change_percent,
+            'data_source'            => $ob['data_source'] ?? $stock->data_source ?? 'simulated',
+            'badge_label'            => $ob['badge_label'] ?? 'Simulasi',
+            'market_open'            => $ob['market_open'] ?? config('market.market_open', false),
+            'updated_at'             => $ob['updated_at'] ?? now()->format('H:i:s'),
+            'bids'                   => $ob['bids'],
+            'offers'                 => $ob['offers'],
+            'total_bid_lot'          => $ob['total_bid_lot'],
+            'total_offer_lot'        => $ob['total_offer_lot'],
+            'bid_pressure_percent'   => $ob['bid_pressure_percent'],
+            'offer_pressure_percent' => $ob['offer_pressure_percent'],
+            'orderbook_status'       => $ob['status'],
+            'data'                   => $ob,
         ]);
     }
 
@@ -275,64 +291,59 @@ class LiveMarketController extends Controller
      */
     public function search(Request $request): JsonResponse
     {
-        $q = strtoupper(trim($request->get('q', '')));
-
-        if (strlen($q) < 1) {
+        $rawQ = trim($request->get('q', ''));
+        if (strlen($rawQ) < 1) {
             return response()->json(['status' => 'success', 'data' => []]);
         }
 
-        // Cache daftar simbol aktif 1 jam untuk fuzzy matching
-        $allSymbols = \Illuminate\Support\Facades\Cache::remember('search_symbols_cache', 3600, function () {
-            return Stock::where('is_active', true)->pluck('symbol')->toArray();
-        });
+        $q = strtoupper($rawQ);
+        $qNoSlash = str_replace(['/', '-', ' '], '', $q);
+        $qWithSlash = strlen($qNoSlash) === 6 ? substr($qNoSlash, 0, 3) . '/' . substr($qNoSlash, 3, 3) : $q;
 
-        $qLower = strtolower($q);
-
-        // Bucket 1: kode persis sama (symbol = KODE.JK atau KODE)
+        // Bucket 1: kode persis sama (symbol atau provider_symbol)
         $exact = Stock::where('is_active', true)
-            ->where(function ($w) use ($q) {
-                $w->where('symbol', strtoupper($q))
-                  ->orWhere('symbol', strtoupper($q) . '.JK');
+            ->where(function ($w) use ($q, $qNoSlash, $qWithSlash) {
+                $w->where('symbol', $q)
+                  ->orWhere('symbol', $q . '.JK')
+                  ->orWhere('symbol', $qNoSlash)
+                  ->orWhere('provider_symbol', $q)
+                  ->orWhere('provider_symbol', $qWithSlash);
             })
             ->limit(8)->get();
 
-        // Bucket 2: kode diawali q
+        // Bucket 2: kode diawali q atau qNoSlash
         $startsWith = Stock::where('is_active', true)
-            ->where('symbol', 'like', $q . '%')
+            ->where(function ($w) use ($q, $qNoSlash, $qWithSlash) {
+                $w->where('symbol', 'like', $q . '%')
+                  ->orWhere('symbol', 'like', $qNoSlash . '%')
+                  ->orWhere('provider_symbol', 'like', $q . '%')
+                  ->orWhere('provider_symbol', 'like', $qWithSlash . '%');
+            })
             ->whereNotIn('id', $exact->pluck('id'))
             ->limit(8)->get();
 
-        // Bucket 3: nama mengandung q
-        $nameContains = Stock::where('is_active', true)
-            ->where('name', 'like', '%' . $q . '%')
+        // Bucket 3: kata dalam nama diawali q (bukan substring di tengah kata seperti American untuk MERI)
+        $nameMatches = Stock::where('is_active', true)
+            ->where(function ($w) use ($q) {
+                $w->where('name', 'like', $q . '%')
+                  ->orWhere('name', 'like', '% ' . $q . '%');
+            })
             ->whereNotIn('id', $exact->pluck('id')->merge($startsWith->pluck('id')))
             ->limit(8)->get();
 
-        $results = $exact->concat($startsWith)->concat($nameContains)->unique('id');
-
-        // Bucket 4: fuzzy (levenshtein <= 1 pada kode) jika hasil masih < 8
-        if ($results->count() < 8) {
-            $existingIds = $results->pluck('id')->toArray();
-            $fuzzySymbols = array_filter($allSymbols, function ($sym) use ($qLower) {
-                $code = strtolower(str_replace('.JK', '', $sym));
-                return levenshtein($qLower, $code) <= 1;
-            });
-            if (count($fuzzySymbols) > 0) {
-                $fuzzyStocks = Stock::where('is_active', true)
-                    ->whereIn('symbol', $fuzzySymbols)
-                    ->whereNotIn('id', $existingIds)
-                    ->limit(8 - $results->count())->get();
-                $results = $results->concat($fuzzyStocks);
-            }
-        }
+        $results = $exact->concat($startsWith)->concat($nameMatches)->unique('id');
 
         $data = $results->take(8)->map(function ($s) {
+            $isForexOrComm = in_array($s->category, ['forex', 'commodity']);
             return [
                 'symbol'          => $s->clean_symbol,
                 'full_symbol'     => $s->symbol,
+                'provider_symbol' => $s->provider_symbol,
                 'name'            => $s->name,
                 'category'        => $s->category,
+                'type_badge'      => $isForexOrComm ? 'Forex' : 'Saham',
                 'board'           => $s->board,
+                'currency_group'  => $s->currency_group,
                 'price'           => (float) $s->current_price,
                 'formatted_price' => $s->formatted_price,
                 'change_price'    => (float) $s->change_price,

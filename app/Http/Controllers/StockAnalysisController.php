@@ -53,7 +53,7 @@ class StockAnalysisController extends Controller
                 'day_high'        => (float) $liveQuote['high'],
                 'day_low'         => (float) $liveQuote['low'],
                 'volume'          => (int) $liveQuote['volume'],
-                'data_source'     => 'live',
+                'data_source'     => 'delayed',
             ]);
             $stock->refresh();
         }
