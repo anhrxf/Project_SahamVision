@@ -383,7 +383,7 @@ class TwelveDataService
         }
 
         if (! $this->isConfigured() || ! $this->checkRateLimit()) {
-            return $this->getSimulatedQuote($providerSymbol);
+            return $this->getEstimateQuote($providerSymbol);
         }
 
         try {
@@ -395,15 +395,15 @@ class TwelveDataService
 
             if ($resp->status() === 429) {
                 Cache::put('twelvedata_blocked_until', now()->addSeconds(60)->timestamp, 60);
-                Log::warning("TwelveData 429 rate limit [{$providerSymbol}], falling back to simulation.");
+                Log::warning("TwelveData 429 rate limit [{$providerSymbol}], falling back to estimate.");
 
-                return $this->getSimulatedQuote($providerSymbol);
+                return $this->getEstimateQuote($providerSymbol);
             }
 
             if (in_array($resp->status(), [401, 403, 404]) || ! $resp->successful()) {
-                Log::warning("TwelveData HTTP {$resp->status()} [{$providerSymbol}], falling back to simulation.");
+                Log::warning("TwelveData HTTP {$resp->status()} [{$providerSymbol}], falling back to estimate.");
 
-                return $this->getSimulatedQuote($providerSymbol);
+                return $this->getEstimateQuote($providerSymbol);
             }
 
             $data = $resp->json();
@@ -415,7 +415,7 @@ class TwelveDataService
                 }
                 Log::warning("TwelveData quote error [{$providerSymbol}]: ".($data['message'] ?? ''));
 
-                return $this->getSimulatedQuote($providerSymbol);
+                return $this->getEstimateQuote($providerSymbol);
             }
 
             $parsed = $this->parseForexQuote($providerSymbol, $data);
@@ -425,11 +425,11 @@ class TwelveDataService
                 return $parsed;
             }
 
-            return $this->getSimulatedQuote($providerSymbol);
+            return $this->getEstimateQuote($providerSymbol);
         } catch (\Throwable $e) {
             Log::error("TwelveData quote exception [{$providerSymbol}]: ".$e->getMessage());
 
-            return $this->getSimulatedQuote($providerSymbol);
+            return $this->getEstimateQuote($providerSymbol);
         }
     }
 
@@ -482,11 +482,14 @@ class TwelveDataService
             'badge_label' => 'Tertunda ~15 mnt',
             'updated_at' => now()->toDateTimeString(),
             'is_market_open' => $isMarketOpen,
-            'is_simulated' => false,
         ];
     }
 
-    public function getSimulatedQuote(string $providerSymbol): array
+    /**
+     * Fallback quote dari data DB terakhir — tanpa feed live.
+     * Ditandai sebagai 'estimate' bukan 'simulated'.
+     */
+    public function getEstimateQuote(string $providerSymbol): array
     {
         $symbolClean = str_replace('/', '', $providerSymbol);
         $isJpy = str_contains($providerSymbol, 'JPY');
@@ -555,11 +558,10 @@ class TwelveDataService
             'spread' => $spread,
             'decimals' => $decimals,
             'pip_size' => $pipSize,
-            'data_source' => 'simulated',
-            'badge_label' => 'Simulasi',
+            'data_source' => 'estimate',
+            'badge_label' => 'Estimasi',
             'updated_at' => now()->toDateTimeString(),
             'is_market_open' => $isMarketOpen,
-            'is_simulated' => true,
         ];
     }
 }

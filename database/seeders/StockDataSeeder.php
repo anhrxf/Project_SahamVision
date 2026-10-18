@@ -36,10 +36,9 @@ class StockDataSeeder extends Seeder
                 ]
             );
 
-            $this->command->info("Generating historical candles & signals for: {$stock->symbol}...");
-            $stockService->generateCandlesForStock($stock, $item['base_price'], 180);
+            $this->command->info("Seeded stock: {$stock->symbol}");
 
-            // Generate initial backtest result for top stocks
+            // Backtest hanya dijalankan jika ada data historis nyata di database
             if (in_array($stock->symbol, ['BBCA.JK', 'BBRI.JK', 'NVDA', 'BTC-USD'])) {
                 $btResult = $backtestEngine->runBacktest($stock, 'CONFLUENCE_PRO', 180);
                 BacktestResult::create([

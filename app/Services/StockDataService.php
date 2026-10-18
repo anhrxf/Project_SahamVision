@@ -183,112 +183,17 @@ class StockDataService
     }
 
     /**
-     * Seed realistic candles ending exactly on 16/17 Oktober 2026
+     * Order Book — delegasikan ke OrderBookProvider.
+     * Tanpa feed bursa langsung, mengembalikan "Tidak tersedia".
      */
-    public function generateCandlesForStock(Stock $stock, float $basePrice, int $days = 180): void
-    {
-        $endDate = $stock->category === 'crypto'
-            ? Carbon::create(2026, 10, 17, 16, 0, 0, 'Asia/Jakarta')
-            : Carbon::create(2026, 10, 16, 16, 0, 0, 'Asia/Jakarta');
-        $startDate = $endDate->copy()->subDays($days);
-        $currentPrice = $basePrice * 0.86;
-        $volatility = ($stock->category === 'crypto') ? 0.04 : (($stock->currency === 'IDR') ? 0.015 : 0.02);
-
-        $candles = [];
-        for ($i = 0; $i <= $days; $i++) {
-            $date = $startDate->copy()->addDays($i);
-
-            if ($date->isWeekend() && $stock->category !== 'crypto') {
-                continue;
-            }
-
-            if ($i === $days) {
-                $close = $basePrice;
-                $open = round($basePrice * (1 - (rand(-8, 12) / 1000)), 2);
-                $high = round(max($open, $close) * 1.008, 2);
-                $low = round(min($open, $close) * 0.992, 2);
-            } else {
-                $drift = 0.0007;
-                $shock = (rand(-1000, 1000) / 1000) * $volatility;
-                $open = $currentPrice;
-                $close = round($open * (1 + $drift + $shock), 2);
-                $high = round(max($open, $close) * (1 + (rand(2, 10) / 1000)), 2);
-                $low = round(min($open, $close) * (1 - (rand(2, 10) / 1000)), 2);
-            }
-
-            $baseVol = ($stock->currency === 'IDR') ? rand(8000000, 45000000) : rand(1200000, 15000000);
-            $volume = (int) ($baseVol * (1 + (rand(0, 50) / 100)));
-
-            $candles[] = [
-                'stock_id' => $stock->id,
-                'timeframe' => '1d',
-                'date' => $date->format('Y-m-d'),
-                'open' => $open,
-                'high' => $high,
-                'low' => $low,
-                'close' => $close,
-                'volume' => $volume,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ];
-
-            $currentPrice = $close;
-        }
-
-        HistoricalPrice::where('stock_id', $stock->id)->delete();
-        foreach (array_chunk($candles, 50) as $chunk) {
-            HistoricalPrice::insert($chunk);
-        }
-
-        $lastCandle = end($candles);
-        $prevCandle = $candles[count($candles) - 2] ?? $lastCandle;
-
-        $chgPrice = round($lastCandle['close'] - $prevCandle['close'], 2);
-        $chgPct = $prevCandle['close'] > 0 ? round(($chgPrice / $prevCandle['close']) * 100, 2) : 0;
-
-        $stock->update([
-            'current_price' => $lastCandle['close'],
-            'previous_close' => $prevCandle['close'],
-            'change_price' => $chgPrice,
-            'change_percent' => $chgPct,
-            'day_high' => $lastCandle['high'],
-            'day_low' => $lastCandle['low'],
-            'volume' => $lastCandle['volume'],
-        ]);
-
-        $signalData = $this->confluenceEngine->analyze($stock);
-
-        Signal::where('stock_id', $stock->id)->delete();
-        Signal::create([
-            'stock_id' => $stock->id,
-            'signal_type' => $signalData['signal_type'],
-            'timeframe' => '1D',
-            'entry_price' => $signalData['entry_price'],
-            'stop_loss' => $signalData['stop_loss'],
-            'take_profit_1' => $signalData['take_profit_1'],
-            'take_profit_2' => $signalData['take_profit_2'],
-            'take_profit_3' => $signalData['take_profit_3'],
-            'risk_reward_ratio' => $signalData['risk_reward_ratio'],
-            'confidence_score' => $signalData['confidence_score'],
-            'confluence_factors' => $signalData['confluence_factors'],
-            'status' => 'ACTIVE',
-            'current_pnl_percent' => 0.0,
-            'notes' => $signalData['notes'],
-            'generated_at' => Carbon::create(2026, 10, 16, 15, 30, 0),
-        ]);
-    }
-
-    /**
-     * Generate Order Book — delegasikan ke OrderBookProvider (default SeedOrderBookProvider)
-     */
-    public function generateOrderbook(Stock $stock): array
+    public function getOrderBook(Stock $stock): array
     {
         return app(OrderBookProvider::class)->getOrderBook($stock);
     }
 
     /**
-     * Running Trade feed — tidak ada feed live tick dummy/simulasi.
-     * Mengembalikan array kosong jika tidak ada feed realtime bursa.
+     * Running Trade feed — tidak ada feed live tick.
+     * Mengembalikan "Tidak tersedia" tanpa data palsu.
      */
     public function getRunningTrades(): array
     {
@@ -320,32 +225,6 @@ class StockDataService
                 ]
             );
         }
-    }
-
-    /**
-     * Fraksi harga BEI untuk candle
-     */
-    private function bei_fraction(int $price): int
-    {
-        if ($price < 200) {
-            return 1;
-        }
-        if ($price < 500) {
-            return 2;
-        }
-        if ($price < 2000) {
-            return 5;
-        }
-        if ($price < 5000) {
-            return 10;
-        }
-
-        return 25;
-    }
-
-    private function round_frac(float $price, int $frac): float
-    {
-        return max(50, (int) round($price / $frac) * $frac);
     }
 
     /**

@@ -425,7 +425,6 @@ class LiveMarketController extends Controller
             'count' => count($items),
             'source' => $envelope['source'],
             'as_of' => $envelope['as_of'],
-            'has_simulated' => false,
             'disclaimer' => null,
             'data' => $items,
         ]);

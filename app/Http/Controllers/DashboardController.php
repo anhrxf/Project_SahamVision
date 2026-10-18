@@ -60,10 +60,9 @@ class DashboardController extends Controller
         $totalStocks = Stock::where('is_active', true)->where('category', 'idx')->count();
         $activeSignalsCount = Signal::where('status', 'ACTIVE')->count();
 
-        // winRateStats dihapus — diganti label Simulasi di view
+        // winRateStats — belum ada data backtest nyata yang cukup
         $winRateStats = [
-            'label' => 'Simulasi — bukan data nyata',
-            'is_simulated' => true,
+            'label' => 'Belum tersedia — data historis belum cukup',
         ];
 
         // Market sentiment dihitung secara dinamis dari data breadth dan IHSG nyata via MarketDataManager

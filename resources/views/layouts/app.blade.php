@@ -635,7 +635,6 @@
                                                     <span class="pill text-[9px]" :class="item.type_badge === 'Forex' ? 'bg-amber-500/10 text-amber-500 border-amber-500/30' : 'bg-brand/10 text-brand border-brand/30'" x-text="item.type_badge || 'Saham'"></span>
                                                     <span x-show="item.board" class="pill text-[9px]" x-text="item.board"></span>
                                                     <span x-show="item.data_source === 'estimate'" class="pill text-[9px] text-brand border-brand">Est</span>
-                                                    <span x-show="item.data_source === 'simulated'" class="pill text-[9px] text-muted">Sim</span>
                                                 </div>
                                                 <div class="text-muted text-[11px] truncate max-w-[150px]" x-text="item.name"></div>
                                             </a>

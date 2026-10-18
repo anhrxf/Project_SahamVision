@@ -35,7 +35,7 @@ class BacktestEngine
 
         $count = count($candles);
         if ($count < 30) {
-            return $this->dummyBacktestResult();
+            return $this->insufficientDataResult($count);
         }
 
         $closes = array_column($candles, 'close');
@@ -182,19 +182,25 @@ class BacktestEngine
         ];
     }
 
-    protected function dummyBacktestResult(): array
+    /**
+     * Kembalikan status insufficient_data — tanpa metrik palsu.
+     */
+    protected function insufficientDataResult(int $availableCandles): array
     {
         return [
+            'status' => 'insufficient_data',
             'strategy_name' => 'CONFLUENCE_PRO',
-            'period_days' => 180,
-            'win_rate_percent' => 76.5,
-            'total_trades' => 24,
-            'winning_trades' => 18,
-            'losing_trades' => 6,
-            'profit_factor' => 2.85,
-            'max_drawdown_percent' => 5.2,
-            'net_profit_percent' => 38.4,
-            'final_balance' => 138400000,
+            'period_days' => 0,
+            'available_candles' => $availableCandles,
+            'required_candles' => 30,
+            'win_rate_percent' => 0,
+            'total_trades' => 0,
+            'winning_trades' => 0,
+            'losing_trades' => 0,
+            'profit_factor' => 0,
+            'max_drawdown_percent' => 0,
+            'net_profit_percent' => 0,
+            'final_balance' => 0,
             'trades' => [],
             'equity_curve' => [],
         ];

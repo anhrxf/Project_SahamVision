@@ -238,7 +238,6 @@ class BybitService
             'badge_label' => 'Tertunda ~15 mnt',
             'updated_at' => now()->toDateTimeString(),
             'is_market_open' => ! now()->isWeekend(),
-            'is_simulated' => false,
         ];
     }
 }

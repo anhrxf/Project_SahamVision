@@ -986,7 +986,7 @@
                     case 'verified': return 'Terverifikasi';
                     case 'delayed': return 'Tertunda ~15 mnt';
                     case 'estimate': return 'Estimasi';
-                    case 'simulated': return 'Simulasi';
+                    case 'simulated': return 'Tidak tersedia';
                     default: return src || 'Estimasi';
                 }
             },
