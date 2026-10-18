@@ -527,7 +527,7 @@
                 }
 
                 try {
-                    const sparkRes = await fetch(`/api/v1/sparklines?symbols=${symbols.join(',')}&range=1M`);
+                    const sparkRes = await fetch(`/api/v1/sparklines?symbols=${symbols.join(',')}&range=1D`);
                     const sparkData = await sparkRes.json();
 
                     const quotesRes = await fetch(`/api/v1/quotes?symbols=${symbols.join(',')}&live=1`);

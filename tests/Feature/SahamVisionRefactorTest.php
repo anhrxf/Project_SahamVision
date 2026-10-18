@@ -352,8 +352,8 @@ class SahamVisionRefactorTest extends TestCase
         $this->assertIsArray($quote);
         $this->assertEquals('EURUSD', $quote['symbol']);
         $this->assertEquals('EUR/USD', $quote['provider_symbol']);
-        $this->assertEquals('simulated', $quote['data_source']);
-        $this->assertEquals('Simulasi', $quote['badge_label']);
+        $this->assertEquals('estimate', $quote['data_source']);
+        $this->assertEquals('Estimasi', $quote['badge_label']);
         $this->assertIsNumeric($quote['price']);
         $this->assertGreaterThan(0, $quote['price']);
     }
