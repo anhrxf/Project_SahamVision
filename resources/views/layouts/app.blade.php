@@ -720,9 +720,6 @@
                     <a href="{{ route('portfolio.index') }}" class="px-2.5 py-1 rounded font-medium transition-colors {{ request()->routeIs('portfolio.*') ? 'bg-panel text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main' }}">
                         Portofolio
                     </a>
-                    <a href="{{ route('paper-trading.index') }}" class="px-2.5 py-1 rounded font-medium transition-colors {{ request()->routeIs('paper-trading.*') ? 'bg-panel text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main' }}">
-                        Paper Trading
-                    </a>
                     <a href="{{ route('backtest.index') }}" class="px-2.5 py-1 rounded font-medium transition-colors {{ request()->routeIs('backtest.*') ? 'bg-panel text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main' }}">
                         Backtester
                     </a>
@@ -751,14 +748,6 @@
                     </template>
                 </button>
 
-                <!-- Paper Trading Order CTA Button -->
-                <a href="{{ route('paper-trading.index') }}" class="btn btn-primary text-xs">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-                    </svg>
-                    <span class="hidden sm:inline">Order Virtual</span>
-                </a>
-
                 <!-- User Profile Avatar -->
                 <div class="h-6 w-6 rounded-full bg-panel border border-theme flex items-center justify-center text-[10px] font-semibold text-main cursor-pointer" title="Akun Pengguna">
                     TR
@@ -784,9 +773,6 @@
         </a>
         <a href="{{ route('portfolio.index') }}" class="snap-start shrink-0 px-3 py-1 rounded font-medium transition-all {{ request()->routeIs('portfolio.*') ? 'bg-brand text-white font-semibold shadow-sm' : 'bg-panel text-muted hover:text-main' }}">
             Portofolio
-        </a>
-        <a href="{{ route('paper-trading.index') }}" class="snap-start shrink-0 px-3 py-1 rounded font-medium transition-all {{ request()->routeIs('paper-trading.*') ? 'bg-brand text-white font-semibold shadow-sm' : 'bg-panel text-muted hover:text-main' }}">
-            Paper Trading
         </a>
         <a href="{{ route('backtest.index') }}" class="snap-start shrink-0 px-3 py-1 rounded font-medium transition-all {{ request()->routeIs('backtest.*') ? 'bg-brand text-white font-semibold shadow-sm' : 'bg-panel text-muted hover:text-main' }}">
             Backtester

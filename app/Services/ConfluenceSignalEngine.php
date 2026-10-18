@@ -312,9 +312,33 @@ class ConfluenceSignalEngine
             }
         }
 
+        // Determine direction and compute genuine confluence score
         $isBullish = $bullishPoints >= $bearishPoints;
-        $netScore = $isBullish ? $bullishPoints : $bearishPoints;
-        $confidence = min(96, max(52, 50 + (int) ($netScore * 0.55)));
+        $dominantPoints = $isBullish ? $bullishPoints : $bearishPoints;
+        $opposingPoints = $isBullish ? $bearishPoints : $bullishPoints;
+        $netMargin = $dominantPoints - $opposingPoints;
+        $netScore = (int) ($dominantPoints * 0.6 + $netMargin * 0.4);
+        $confidence = min(96, max(52, 50 + (int) ($netScore * 0.45)));
+
+        // Death Trend override: price below EMA 200 AND EMA 50 below EMA 200 cannot be BUY/STRONG BUY
+        $isDeathTrend = $currentPrice < $currEma200 && $currEma50 < $currEma200 && $currEma200 > 0;
+        if ($isDeathTrend && $isBullish) {
+            $isBullish = false;
+            $confidence = min($confidence, 65);
+        }
+
+        // Filter factors to match signal sentiment
+        $bullishImpacts = ['BULLISH', 'STRONG_BULLISH'];
+        $bearishImpacts = ['BEARISH', 'STRONG_BEARISH'];
+        if ($isBullish) {
+            $filteredFactors = array_values(array_filter($factors, fn($f) => in_array($f['impact'], $bullishImpacts) || $f['impact'] === 'NEUTRAL'));
+        } else {
+            $filteredFactors = array_values(array_filter($factors, fn($f) => in_array($f['impact'], $bearishImpacts) || $f['impact'] === 'NEUTRAL'));
+        }
+        if (empty($filteredFactors)) {
+            $filteredFactors = $factors;
+        }
+        $factors = $filteredFactors;
 
         $indicators = [
             'rsi' => $currRsi,

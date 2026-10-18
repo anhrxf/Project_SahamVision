@@ -528,9 +528,9 @@
         <div class="bg-surface border border-theme rounded p-4 space-y-3">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-theme">
                 <div class="flex items-center gap-3">
-                    <span class="px-3 py-1 rounded text-xs font-bold font-mono uppercase {{ str_contains($analysis['signal_type'], 'BUY') ? 'text-up bg-up/10 border border-up/30' : (str_contains($analysis['signal_type'], 'SELL') ? 'text-down bg-down/10 border border-down/30' : 'text-muted bg-panel border-theme') }}">
-                        {{ $analysis['signal_type'] }}
-                    </span>
+                    <span class="px-3 py-1 rounded text-xs font-bold font-mono uppercase"
+                          :class="analysis && analysis.signal_type && analysis.signal_type.includes('BUY') ? 'text-up bg-up/10 border border-up/30' : (analysis && (analysis.signal_type === 'SELL' || analysis.signal_type === 'STRONG SELL') ? 'text-down bg-down/10 border border-down/30' : 'text-muted bg-panel border-theme')"
+                          x-text="analysis?.signal_type || '-'"></span>
                     <div>
                         <div class="font-semibold text-sm text-main">Sinyal Konfluensi Multi-Faktor SahamVision AI</div>
                         <div class="text-xs text-muted">Kombinasi analisis indikator teknikal institusional, volume price action, dan aliran dana bandarmologi.</div>
@@ -538,75 +538,57 @@
                 </div>
                 <div class="flex items-center gap-2 font-mono text-xs">
                     <span class="text-muted" title="Skor gabungan indikator, bukan probabilitas profit">Skor Konfluensi:</span>
-                    <span class="text-base font-bold {{ $analysis['confidence_score'] >= 75 ? 'text-up' : 'text-main' }}">
-                        {{ $analysis['confidence_score'] }}/100
-                    </span>
+                    <span class="text-base font-bold"
+                          :class="(analysis?.confidence_score || 0) >= 75 ? 'text-up' : 'text-main'"
+                          x-text="(analysis?.confidence_score || 0) + '/100'"></span>
                 </div>
             </div>
 
-            <!-- Trade Plan Targets -->
-            @if(in_array($analysis['signal_type'], ['AVOID', 'NEUTRAL']) || empty($analysis['entry_price']))
+            <!-- Trade Plan Targets (reactive) -->
+            <template x-if="!analysis || ['AVOID', 'NEUTRAL'].includes(analysis.signal_type) || !analysis.entry_price">
                 <div class="bg-panel p-3 rounded border border-theme text-xs space-y-1 font-mono">
                     <div class="font-semibold text-muted uppercase tracking-wider text-[11px]">Belum ada setup beli</div>
-                    @if(!empty($analysis['stop_loss']))
-                        <div class="text-[11px] text-down">
-                            Referensi Cut Loss: {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['stop_loss'], 0, ',', '.') : '$' . number_format($analysis['stop_loss'], 2) }}
-                        </div>
-                    @endif
+                    <div x-show="analysis && analysis.stop_loss" class="text-[11px] text-down">
+                        Referensi Cut Loss: <span x-text="formatCurrency(analysis?.stop_loss)"></span>
+                    </div>
                 </div>
-            @else
-                @php
-                    $entry = (float) $analysis['entry_price'];
-                    $slPct = $entry > 0 ? round((($analysis['stop_loss'] - $entry) / $entry) * 100, 1) : 0;
-                    $tp1Pct = $entry > 0 ? round((($analysis['take_profit_1'] - $entry) / $entry) * 100, 1) : 0;
-                    $tp2Pct = $entry > 0 ? round((($analysis['take_profit_2'] - $entry) / $entry) * 100, 1) : 0;
-                    $tp3Pct = $entry > 0 ? round((($analysis['take_profit_3'] - $entry) / $entry) * 100, 1) : 0;
-                @endphp
+            </template>
+            <template x-if="analysis && !['AVOID', 'NEUTRAL'].includes(analysis.signal_type) && analysis.entry_price">
                 <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 font-mono tabular-nums text-xs">
                     <div class="bg-panel p-2.5 rounded border border-theme">
                         <span class="text-[10px] text-muted uppercase block">AREA BELI</span>
-                        <span class="font-bold text-main block mt-1">
-                            {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['entry_price'], 0, ',', '.') : '$' . number_format($analysis['entry_price'], 2) }}
-                        </span>
+                        <span class="font-bold text-main block mt-1" x-text="formatCurrency(analysis.entry_price)"></span>
                     </div>
                     <div class="bg-panel p-2.5 rounded border border-theme">
-                        <span class="text-[10px] text-down uppercase block">CUT LOSS ({{ $slPct }}%)</span>
-                        <span class="font-bold text-down block mt-1">
-                            {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['stop_loss'], 0, ',', '.') : '$' . number_format($analysis['stop_loss'], 2) }}
-                        </span>
+                        <span class="text-[10px] text-down uppercase block" x-text="'CUT LOSS (' + calcPct(analysis.stop_loss, analysis.entry_price) + '%)'"></span>
+                        <span class="font-bold text-down block mt-1" x-text="formatCurrency(analysis.stop_loss)"></span>
                     </div>
                     <div class="bg-panel p-2.5 rounded border border-theme">
-                        <span class="text-[10px] text-up uppercase block">TARGET TP 1 (+{{ $tp1Pct }}%)</span>
-                        <span class="font-bold text-up block mt-1">
-                            {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_1'], 0, ',', '.') : '$' . number_format($analysis['take_profit_1'], 2) }}
-                        </span>
+                        <span class="text-[10px] text-up uppercase block" x-text="'TARGET TP 1 (+' + calcPct(analysis.take_profit_1, analysis.entry_price) + '%)'"></span>
+                        <span class="font-bold text-up block mt-1" x-text="formatCurrency(analysis.take_profit_1)"></span>
                     </div>
                     <div class="bg-panel p-2.5 rounded border border-theme">
-                        <span class="text-[10px] text-up uppercase block">TARGET TP 2 (+{{ $tp2Pct }}%)</span>
-                        <span class="font-bold text-up block mt-1">
-                            {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_2'], 0, ',', '.') : '$' . number_format($analysis['take_profit_2'], 2) }}
-                        </span>
+                        <span class="text-[10px] text-up uppercase block" x-text="'TARGET TP 2 (+' + calcPct(analysis.take_profit_2, analysis.entry_price) + '%)'"></span>
+                        <span class="font-bold text-up block mt-1" x-text="formatCurrency(analysis.take_profit_2)"></span>
                     </div>
                     <div class="bg-panel p-2.5 rounded border border-theme">
-                        <span class="text-[10px] text-up uppercase block">TARGET TP 3 (+{{ $tp3Pct }}%)</span>
-                        <span class="font-bold text-up block mt-1">
-                            {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_3'], 0, ',', '.') : '$' . number_format($analysis['take_profit_3'], 2) }}
-                        </span>
+                        <span class="text-[10px] text-up uppercase block" x-text="'TARGET TP 3 (+' + calcPct(analysis.take_profit_3, analysis.entry_price) + '%)'"></span>
+                        <span class="font-bold text-up block mt-1" x-text="formatCurrency(analysis.take_profit_3)"></span>
                     </div>
                     <div class="bg-panel p-2.5 rounded border border-theme">
                         <span class="text-[10px] text-muted uppercase block">Risk:Reward Ratio</span>
-                        <span class="font-bold text-main block mt-1">1 : {{ $analysis['risk_reward_ratio'] ?: '-' }}</span>
+                        <span class="font-bold text-main block mt-1" x-text="'1 : ' + (analysis.risk_reward_ratio || '-')"></span>
                     </div>
                 </div>
-            @endif
+            </template>
 
-            <!-- Notes summary -->
+            <!-- Notes summary (reactive) -->
             <div class="bg-panel/50 border border-theme/60 rounded p-3 text-xs text-muted leading-relaxed flex items-start justify-between gap-2">
                 <div class="flex items-start gap-2">
                     <svg class="w-4 h-4 text-brand shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
-                    <span>{{ $analysis['notes'] }}</span>
+                    <span x-text="analysis?.notes || ''"></span>
                 </div>
                 <span class="text-[10px] text-muted italic whitespace-nowrap">Bukan rekomendasi investasi.</span>
             </div>
@@ -615,42 +597,43 @@
         <!-- 2 Columns: Confluence Factors Breakdown (Left) & Technical Indicators Matrix (Right) -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
             
-            <!-- Confluence Factors List (7 cols) -->
+            <!-- Confluence Factors List (7 cols) - reactive -->
             <div class="lg:col-span-7 bg-surface border border-theme rounded p-3 space-y-2.5">
                 <div class="flex items-center justify-between border-b border-theme pb-2">
                     <span class="font-semibold text-xs text-main">Rincian Faktor Konfluensi Terdeteksi</span>
-                    <span class="text-[10px] text-muted font-mono">{{ count($analysis['confluence_factors'] ?? []) }} Faktor Aktif</span>
+                    <span class="text-[10px] text-muted font-mono" x-text="(analysis?.confluence_factors?.length || 0) + ' Faktor Aktif'"></span>
                 </div>
 
                 <div class="space-y-2">
-                    @forelse($analysis['confluence_factors'] ?? [] as $factor)
-                        <div class="bg-panel p-2.5 rounded border border-theme flex items-start justify-between gap-3 text-xs">
-                            <div class="space-y-1">
-                                <div class="flex items-center gap-2">
-                                    <span class="text-[10px] px-1.5 py-0.2 rounded font-mono uppercase bg-main text-muted border border-theme">
-                                        {{ $factor['category'] ?? 'Analisa' }}
-                                    </span>
-                                    <span class="font-semibold text-main">{{ $factor['name'] }}</span>
+                    <template x-if="analysis && analysis.confluence_factors && analysis.confluence_factors.length > 0">
+                        <div class="space-y-2">
+                            <template x-for="(factor, fi) in analysis.confluence_factors" :key="fi">
+                                <div class="bg-panel p-2.5 rounded border border-theme flex items-start justify-between gap-3 text-xs">
+                                    <div class="space-y-1">
+                                        <div class="flex items-center gap-2">
+                                            <span class="text-[10px] px-1.5 py-0.2 rounded font-mono uppercase bg-main text-muted border border-theme" x-text="factor.category || 'Analisa'"></span>
+                                            <span class="font-semibold text-main" x-text="factor.name"></span>
+                                        </div>
+                                        <div class="text-[11px] text-muted leading-relaxed" x-text="factor.detail"></div>
+                                    </div>
+                                    <div class="shrink-0 text-right">
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase"
+                                              :class="(factor.impact === 'BULLISH' || factor.impact === 'STRONG_BULLISH') ? 'text-up bg-up/10 border border-up/20' : ((factor.impact === 'BEARISH' || factor.impact === 'STRONG_BEARISH') ? 'text-down bg-down/10 border border-down/20' : 'text-muted bg-panel border border-theme')"
+                                              x-text="factor.badge || factor.impact"></span>
+                                    </div>
                                 </div>
-                                <div class="text-[11px] text-muted leading-relaxed">
-                                    {{ $factor['detail'] }}
-                                </div>
-                            </div>
-                            <div class="shrink-0 text-right">
-                                <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase {{ ($factor['impact'] ?? '') === 'BULLISH' || ($factor['impact'] ?? '') === 'STRONG_BULLISH' ? 'text-up bg-up/10 border border-up/20' : (($factor['impact'] ?? '') === 'BEARISH' || ($factor['impact'] ?? '') === 'STRONG_BEARISH' ? 'text-down bg-down/10 border border-down/20' : 'text-muted bg-panel border border-theme') }}">
-                                    {{ $factor['badge'] ?? $factor['impact'] }}
-                                </span>
-                            </div>
+                            </template>
                         </div>
-                    @empty
+                    </template>
+                    <template x-if="!analysis || !analysis.confluence_factors || analysis.confluence_factors.length === 0">
                         <div class="p-4 text-center text-muted text-xs">
                             Belum ada faktor konfluensi dominan terdeteksi pada rentang harga saat ini.
                         </div>
-                    @endforelse
+                    </template>
                 </div>
             </div>
 
-            <!-- Technical Indicators Matrix (5 cols) -->
+            <!-- Technical Indicators Matrix (5 cols) - reactive -->
             <div class="lg:col-span-5 space-y-3">
                 <!-- Indikator Kunci -->
                 <div class="bg-surface border border-theme rounded p-3 space-y-2">
@@ -659,75 +642,62 @@
                     </div>
 
                     <div class="space-y-1.5 text-xs font-mono tabular-nums">
-                        @php
-                            $ind = $analysis['indicators'] ?? [];
-                            $rsi = $ind['rsi'] ?? 50;
-                            $ema20 = $ind['ema20'] ?? 0;
-                            $ema50 = $ind['ema50'] ?? 0;
-                            $ema200 = $ind['ema200'] ?? 0;
-                            $stochK = $ind['stoch_k'] ?? 50;
-                            $stochD = $ind['stoch_d'] ?? 50;
-                            $relVol = $ind['relative_volume'] ?? 1.0;
-                        @endphp
-
                         <div class="flex items-center justify-between p-2 rounded bg-panel border border-theme">
                             <span class="text-muted">RSI (14 Periode)</span>
                             <div class="flex items-center gap-2">
-                                <span class="font-bold text-main">{{ round($rsi, 1) }}</span>
-                                <span class="text-[10px] px-1.5 py-0.2 rounded font-semibold {{ $rsi >= 70 ? 'text-down bg-down/10' : ($rsi <= 30 ? 'text-up bg-up/10' : 'text-muted bg-main') }}">
-                                    {{ $rsi >= 70 ? 'Overbought' : ($rsi <= 30 ? 'Oversold' : 'Netral') }}
-                                </span>
+                                <span class="font-bold text-main" x-text="Math.round((analysis?.indicators?.rsi || 50) * 10) / 10"></span>
+                                <span class="text-[10px] px-1.5 py-0.2 rounded font-semibold"
+                                      :class="(analysis?.indicators?.rsi || 50) >= 70 ? 'text-down bg-down/10' : ((analysis?.indicators?.rsi || 50) <= 30 ? 'text-up bg-up/10' : 'text-muted bg-main')"
+                                      x-text="(analysis?.indicators?.rsi || 50) >= 70 ? 'Overbought' : ((analysis?.indicators?.rsi || 50) <= 30 ? 'Oversold' : 'Netral')"></span>
                             </div>
                         </div>
 
                         <div class="flex items-center justify-between p-2 rounded bg-panel border border-theme">
                             <span class="text-muted">Stochastic (14, 3)</span>
                             <div class="flex items-center gap-2">
-                                <span class="font-bold text-main">%K {{ round($stochK, 1) }} / %D {{ round($stochD, 1) }}</span>
-                                <span class="text-[10px] px-1.5 py-0.2 rounded font-semibold {{ $stochK > $stochD ? 'text-up bg-up/10' : 'text-down bg-down/10' }}">
-                                    {{ $stochK > $stochD ? 'Bullish Cross' : 'Bearish Cross' }}
-                                </span>
+                                <span class="font-bold text-main" x-text="'%K ' + (Math.round((analysis?.indicators?.stoch_k || 50) * 10) / 10) + ' / %D ' + (Math.round((analysis?.indicators?.stoch_d || 50) * 10) / 10)"></span>
+                                <span class="text-[10px] px-1.5 py-0.2 rounded font-semibold"
+                                      :class="(analysis?.indicators?.stoch_k || 50) > (analysis?.indicators?.stoch_d || 50) ? 'text-up bg-up/10' : 'text-down bg-down/10'"
+                                      x-text="(analysis?.indicators?.stoch_k || 50) > (analysis?.indicators?.stoch_d || 50) ? 'Bullish Cross' : 'Bearish Cross'"></span>
                             </div>
                         </div>
 
                         <div class="flex items-center justify-between p-2 rounded bg-panel border border-theme">
                             <span class="text-muted">EMA Ribbon (20 / 50 / 200)</span>
                             <div class="text-right">
-                                <div class="font-bold text-main text-[11px]">{{ number_format($ema20, 0, ',', '.') }} / {{ number_format($ema50, 0, ',', '.') }} / {{ number_format($ema200, 0, ',', '.') }}</div>
-                                <span class="text-[10px] font-semibold {{ ($stock->current_price > $ema200) ? 'text-up' : 'text-down' }}">
-                                    {{ ($stock->current_price > $ema200) ? 'Diatas EMA 200 (Bullish)' : 'Dibawah EMA 200 (Bearish)' }}
-                                </span>
+                                <div class="font-bold text-main text-[11px]" x-text="Number(analysis?.indicators?.ema20 || 0).toLocaleString('id-ID') + ' / ' + Number(analysis?.indicators?.ema50 || 0).toLocaleString('id-ID') + ' / ' + Number(analysis?.indicators?.ema200 || 0).toLocaleString('id-ID')"></div>
+                                <span class="text-[10px] font-semibold"
+                                      :class="currentPrice > (analysis?.indicators?.ema200 || 0) ? 'text-up' : 'text-down'"
+                                      x-text="currentPrice > (analysis?.indicators?.ema200 || 0) ? 'Diatas EMA 200 (Bullish)' : 'Dibawah EMA 200 (Bearish)'"></span>
                             </div>
                         </div>
 
                         <div class="flex items-center justify-between p-2 rounded bg-panel border border-theme">
                             <span class="text-muted">Relative Volume (RVOL)</span>
                             <div class="flex items-center gap-2">
-                                <span class="font-bold text-main">{{ $relVol }}x</span>
-                                <span class="text-[10px] px-1.5 py-0.2 rounded font-semibold {{ $relVol >= 1.5 ? 'text-up bg-up/10' : 'text-muted bg-main' }}">
-                                    {{ $relVol >= 1.5 ? 'Volume Spike' : 'Volume Normal' }}
-                                </span>
+                                <span class="font-bold text-main" x-text="(analysis?.indicators?.relative_volume || 1) + 'x'"></span>
+                                <span class="text-[10px] px-1.5 py-0.2 rounded font-semibold"
+                                      :class="(analysis?.indicators?.relative_volume || 1) >= 1.5 ? 'text-up bg-up/10' : 'text-muted bg-main'"
+                                      x-text="(analysis?.indicators?.relative_volume || 1) >= 1.5 ? 'Volume Spike' : 'Volume Normal'"></span>
                             </div>
                         </div>
 
-                        @if(!empty($ind['bollinger']))
+                        <template x-if="analysis && analysis.indicators && analysis.indicators.bollinger">
                             <div class="flex items-center justify-between p-2 rounded bg-panel border border-theme">
                                 <span class="text-muted">Bollinger Bands (20, 2)</span>
                                 <div class="text-right">
-                                    <div class="text-[11px] font-bold text-main">
-                                        {{ number_format($ind['bollinger']['upper'] ?? 0, 0, ',', '.') }} - {{ number_format($ind['bollinger']['lower'] ?? 0, 0, ',', '.') }}
-                                    </div>
-                                    <span class="text-[10px] font-semibold {{ !empty($ind['bollinger']['is_squeeze']) ? 'text-brand' : 'text-muted' }}">
-                                        {{ !empty($ind['bollinger']['is_squeeze']) ? 'Pita Menyempit (Squeeze)' : 'Pita Standar' }}
-                                    </span>
+                                    <div class="text-[11px] font-bold text-main" x-text="Number(analysis.indicators.bollinger.upper || 0).toLocaleString('id-ID') + ' - ' + Number(analysis.indicators.bollinger.lower || 0).toLocaleString('id-ID')"></div>
+                                    <span class="text-[10px] font-semibold"
+                                          :class="analysis.indicators.bollinger.is_squeeze ? 'text-brand' : 'text-muted'"
+                                          x-text="analysis.indicators.bollinger.is_squeeze ? 'Pita Menyempit (Squeeze)' : 'Pita Standar'"></span>
                                 </div>
                             </div>
-                        @endif
+                        </template>
                     </div>
                 </div>
 
-                <!-- Pivot Points & Support Resistance -->
-                @if(!empty($ind['pivots']))
+                <!-- Pivot Points & Support Resistance - reactive -->
+                <template x-if="analysis && analysis.indicators && analysis.indicators.pivots">
                     <div class="bg-surface border border-theme rounded p-3 space-y-2">
                         <div class="border-b border-theme pb-1.5 font-semibold text-xs text-main">
                             Level Pivot &amp; Support / Resistance Klasik
@@ -736,27 +706,27 @@
                         <div class="grid grid-cols-2 gap-2 text-xs font-mono tabular-nums">
                             <div class="bg-panel p-2 rounded border border-theme">
                                 <span class="text-[10px] text-down uppercase block">Resistance 2 (R2)</span>
-                                <span class="font-bold text-down block mt-0.5">{{ number_format($ind['pivots']['r2'] ?? 0, 0, ',', '.') }}</span>
+                                <span class="font-bold text-down block mt-0.5" x-text="Number(analysis.indicators.pivots.r2 || 0).toLocaleString('id-ID')"></span>
                             </div>
                             <div class="bg-panel p-2 rounded border border-theme">
                                 <span class="text-[10px] text-down uppercase block">Resistance 1 (R1)</span>
-                                <span class="font-bold text-down block mt-0.5">{{ number_format($ind['pivots']['r1'] ?? 0, 0, ',', '.') }}</span>
+                                <span class="font-bold text-down block mt-0.5" x-text="Number(analysis.indicators.pivots.r1 || 0).toLocaleString('id-ID')"></span>
                             </div>
                             <div class="bg-panel p-2 rounded border border-theme col-span-2">
                                 <span class="text-[10px] text-brand uppercase block">Pivot Point Utama (P)</span>
-                                <span class="font-bold text-brand block mt-0.5">{{ number_format($ind['pivots']['pivot'] ?? 0, 0, ',', '.') }}</span>
+                                <span class="font-bold text-brand block mt-0.5" x-text="Number(analysis.indicators.pivots.pivot || 0).toLocaleString('id-ID')"></span>
                             </div>
                             <div class="bg-panel p-2 rounded border border-theme">
                                 <span class="text-[10px] text-up uppercase block">Support 1 (S1)</span>
-                                <span class="font-bold text-up block mt-0.5">{{ number_format($ind['pivots']['s1'] ?? 0, 0, ',', '.') }}</span>
+                                <span class="font-bold text-up block mt-0.5" x-text="Number(analysis.indicators.pivots.s1 || 0).toLocaleString('id-ID')"></span>
                             </div>
                             <div class="bg-panel p-2 rounded border border-theme">
                                 <span class="text-[10px] text-up uppercase block">Support 2 (S2)</span>
-                                <span class="font-bold text-up block mt-0.5">{{ number_format($ind['pivots']['s2'] ?? 0, 0, ',', '.') }}</span>
+                                <span class="font-bold text-up block mt-0.5" x-text="Number(analysis.indicators.pivots.s2 || 0).toLocaleString('id-ID')"></span>
                             </div>
                         </div>
                     </div>
-                @endif
+                </template>
             </div>
         </div>
     </div>
@@ -1223,11 +1193,6 @@
                     }
                     if (!symbols || symbols.length === 0) {
                         symbols = ['BBCA', 'BBRI', 'BMRI', 'TLKM', 'ASII', 'BBNI'];
-                    }
-
-                    // Ensure current symbol is in the list
-                    if (this.symbol && !symbols.includes(this.symbol)) {
-                        symbols = [this.symbol, ...symbols];
                     }
 
                     const symList = symbols.slice(0, 15).join(',');

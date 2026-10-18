@@ -270,6 +270,11 @@ class TwelveDataService
             return 'COMPOSITE:IDX';
         }
 
+        // Forex pairs (e.g. EUR/USD) and commodities (e.g. XAU/USD) — pass directly
+        if (str_contains($upper, '/')) {
+            return $upper;
+        }
+
         // Hapus suffix .JK lalu tambah exchange IDX
         $code = str_replace('.JK', '', $upper);
 

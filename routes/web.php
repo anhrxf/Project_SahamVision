@@ -23,11 +23,8 @@ Route::get('/screener', [ScreenerController::class, 'index'])->name('screener.in
 // Portfolio Terminal & Analytics (UI 7)
 Route::get('/portfolio', [PortfolioController::class, 'index'])->name('portfolio.index');
 
-// Paper Trading Terminal
-Route::get('/paper-trading', [PaperTradingController::class, 'index'])->name('paper-trading.index');
-Route::post('/paper-trading/order', [PaperTradingController::class, 'store'])->name('paper-trading.store');
-Route::post('/paper-trading/close/{id}', [PaperTradingController::class, 'closeTrade'])->name('paper-trading.close');
-Route::post('/paper-trading/reset', [PaperTradingController::class, 'reset'])->name('paper-trading.reset');
+// Paper Trading — redirected to Portfolio
+Route::get('/paper-trading', fn () => redirect()->route('portfolio.index'))->name('paper-trading.index');
 
 // Strategy Backtester
 Route::get('/backtest', [BacktestController::class, 'index'])->name('backtest.index');
