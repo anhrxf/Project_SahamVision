@@ -41,6 +41,9 @@
 /storage/logs
 /storage/pail
 
+# Dataset lokal
+/database/dataset
+
 # Homestead & Vagrant
 Homestead.json
 Homestead.yaml

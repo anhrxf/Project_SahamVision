@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Signal;
-use App\Models\Stock;
 use Illuminate\Http\Request;
 
 class SignalController extends Controller
@@ -26,7 +25,7 @@ class SignalController extends Controller
 
         // Min Accuracy Filter
         if ($request->filled('min_accuracy')) {
-            $query->where('confidence_score', '>=', (int)$request->min_accuracy);
+            $query->where('confidence_score', '>=', (int) $request->min_accuracy);
         }
 
         $signals = $query->orderBy('confidence_score', 'desc')->paginate(12);

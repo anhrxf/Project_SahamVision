@@ -67,7 +67,10 @@ class PaperTrade extends Model
 
     public function getUnrealizedPnlPercentAttribute(): float
     {
-        if ($this->total_invested <= 0) return 0;
+        if ($this->total_invested <= 0) {
+            return 0;
+        }
+
         return round(($this->unrealized_pnl / $this->total_invested) * 100, 2);
     }
 }

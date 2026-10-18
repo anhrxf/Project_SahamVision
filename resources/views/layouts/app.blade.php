@@ -129,11 +129,38 @@
             user-select: none;
             text-decoration: none;
             white-space: nowrap;
-            transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, filter 150ms ease, box-shadow 150ms ease;
+            transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms cubic-bezier(0.4, 0, 0.2, 1), filter 150ms ease, box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
         }
 
-        .btn:active:not(:disabled) {
-            transform: scale(0.98);
+        /* UI 2: Button shadow hover/active styling (.btn-lift, soft glow on dark mode) */
+        .btn-lift {
+            transition: transform 150ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1), filter 150ms ease;
+            will-change: transform, box-shadow;
+        }
+        @media (hover: hover) {
+            .btn:hover:not(:disabled),
+            .btn-lift:hover:not(:disabled) {
+                transform: translateY(-1.5px);
+                box-shadow: 0 6px 18px -2px rgba(41, 98, 255, 0.35);
+            }
+            .dark .btn:hover:not(:disabled),
+            .dark .btn-lift:hover:not(:disabled) {
+                transform: translateY(-1.5px);
+                box-shadow: 0 6px 20px -2px rgba(41, 98, 255, 0.55), 0 0 14px 2px rgba(41, 98, 255, 0.25);
+            }
+        }
+        .btn:active:not(:disabled),
+        .btn-lift:active:not(:disabled) {
+            transform: translateY(0.5px) scale(0.98);
+            box-shadow: 0 2px 6px -1px rgba(0, 0, 0, 0.2);
+        }
+
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
         }
 
         .btn:focus-visible {
@@ -632,41 +659,42 @@
                             <div>
                                 <div class="px-2.5 py-1 text-[10px] text-muted uppercase font-semibold">Emiten Populer</div>
                                 @php
-                                    $populars = [
-                                        ['sym' => 'BBCA', 'name' => 'Bank Central Asia Tbk', 'price' => '5.400', 'tag' => '*Est'],
-                                        ['sym' => 'BBRI', 'name' => 'Bank Rakyat Indonesia', 'price' => '2.730', 'tag' => '*Est'],
-                                        ['sym' => 'BMRI', 'name' => 'Bank Mandiri', 'price' => '3.500', 'tag' => '*Est'],
-                                        ['sym' => 'ASII', 'name' => 'Astra International Tbk', 'price' => '4.190', 'tag' => ''],
-                                        ['sym' => 'TLKM', 'name' => 'Telkom Indonesia', 'price' => 'Simulasi', 'tag' => ''],
-                                    ];
+                                    $popularSymbols = ['BBCA', 'BBRI', 'BMRI', 'ASII', 'TLKM'];
+                                    $popularList = \App\Models\Stock::where('is_active', true)
+                                        ->whereIn('symbol', array_map(fn($s) => $s . '.JK', $popularSymbols))
+                                        ->get();
                                 @endphp
-                                @foreach($populars as $pop)
+                                @foreach($popularList as $pop)
+                                    @php
+                                        $cleanSym = preg_replace('/\.JK$/i', '', $pop->symbol);
+                                        $priceDisp = $pop->last_price > 0 ? number_format($pop->last_price, 0, ',', '.') : 'Pantau';
+                                    @endphp
                                     <div class="flex items-center justify-between px-2.5 py-1.5 hover:bg-panel transition-colors group">
                                         <div class="flex items-center gap-1.5 flex-1 min-w-0">
                                             <button 
                                                 type="button"
-                                                @click.stop="$store.watchlist.toggle('{{ $pop['sym'] }}')"
-                                                :aria-label="$store.watchlist.has('{{ $pop['sym'] }}') ? 'Hapus dari watchlist' : 'Tambah ke watchlist'"
-                                                :title="$store.watchlist.has('{{ $pop['sym'] }}') ? 'Hapus dari watchlist' : 'Tambah ke watchlist'"
+                                                @click.stop="$store.watchlist.toggle('{{ $cleanSym }}')"
+                                                :aria-label="$store.watchlist.has('{{ $cleanSym }}') ? 'Hapus dari watchlist' : 'Tambah ke watchlist'"
+                                                :title="$store.watchlist.has('{{ $cleanSym }}') ? 'Hapus dari watchlist' : 'Tambah ke watchlist'"
                                                 class="min-w-[32px] min-h-[32px] w-8 h-8 flex items-center justify-center p-1 rounded hover:bg-theme/40 text-muted transition-colors flex-shrink-0"
                                             >
                                                 <svg class="w-4 h-4 transition-colors"
-                                                     :class="$store.watchlist.has('{{ $pop['sym'] }}') ? 'text-amber-400 fill-amber-400' : 'text-muted fill-none hover:text-main'"
+                                                     :class="$store.watchlist.has('{{ $cleanSym }}') ? 'text-amber-400 fill-amber-400' : 'text-muted fill-none hover:text-main'"
                                                      viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
                                                     <path stroke-linecap="round" stroke-linejoin="round" 
                                                           d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
                                                 </svg>
                                             </button>
-                                            <a href="{{ route('stocks.show', $pop['sym'] . '.JK') }}" class="flex-1 min-w-0">
+                                            <a href="{{ route('stocks.show', $pop->symbol) }}" class="flex-1 min-w-0">
                                                 <div class="flex items-center gap-1.5">
-                                                    <span class="font-semibold text-main">{{ $pop['sym'] }}</span>
+                                                    <span class="font-semibold text-main">{{ $cleanSym }}</span>
                                                     <span class="pill text-[9px]">Saham</span>
                                                 </div>
-                                                <span class="text-muted text-[11px] truncate block">{{ $pop['name'] }}</span>
+                                                <span class="text-muted text-[11px] truncate block">{{ $pop->name }}</span>
                                             </a>
                                         </div>
-                                        <a href="{{ route('stocks.show', $pop['sym'] . '.JK') }}" class="text-down tabular-nums font-semibold pl-2">
-                                            {{ $pop['price'] }} @if($pop['tag'])<span class="text-[9px]">{{ $pop['tag'] }}</span>@endif
+                                        <a href="{{ route('stocks.show', $pop->symbol) }}" class="text-main tabular-nums font-semibold pl-2">
+                                            {{ $priceDisp }}
                                         </a>
                                     </div>
                                 @endforeach
@@ -675,7 +703,7 @@
                     </div>
                 </div>
 
-                <!-- Main Menu Links (Max 6 Items) -->
+                <!-- Main Menu Links -->
                 <nav class="hidden lg:flex items-center gap-1 text-xs">
                     <a href="{{ route('dashboard') }}" class="px-2.5 py-1 rounded font-medium transition-colors {{ request()->routeIs('dashboard') ? 'bg-panel text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main' }}">
                         Dashboard
@@ -689,6 +717,9 @@
                     </a>
                     <a href="{{ route('screener.index') }}" class="px-2.5 py-1 rounded font-medium transition-colors {{ request()->routeIs('screener.*') ? 'bg-panel text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main' }}">
                         Screener
+                    </a>
+                    <a href="{{ route('portfolio.index') }}" class="px-2.5 py-1 rounded font-medium transition-colors {{ request()->routeIs('portfolio.*') ? 'bg-panel text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main' }}">
+                        Portofolio
                     </a>
                     <a href="{{ route('paper-trading.index') }}" class="px-2.5 py-1 rounded font-medium transition-colors {{ request()->routeIs('paper-trading.*') ? 'bg-panel text-main font-semibold border-b-2 border-brand' : 'text-muted hover:text-main' }}">
                         Paper Trading
@@ -736,6 +767,32 @@
             </div>
         </div>
     </header>
+
+    <!-- Mobile Horizontal Scrollable Top Navigation (UI 1: snap-x, always pinned at top) -->
+    <nav class="lg:hidden border-t border-theme/60 bg-surface/95 px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto snap-x no-scrollbar text-xs">
+        <a href="{{ route('dashboard') }}" class="snap-start shrink-0 px-3 py-1 rounded font-medium transition-all {{ request()->routeIs('dashboard') ? 'bg-brand text-white font-semibold shadow-sm' : 'bg-panel text-muted hover:text-main' }}">
+            Dashboard
+        </a>
+        <a href="{{ route('stocks.show', 'BBCA.JK') }}" class="snap-start shrink-0 px-3 py-1 rounded font-medium transition-all {{ request()->routeIs('stocks.*') ? 'bg-brand text-white font-semibold shadow-sm' : 'bg-panel text-muted hover:text-main' }}">
+            Grafik &amp; Analisa
+        </a>
+        <a href="{{ route('signals.index') }}" class="snap-start shrink-0 px-3 py-1 rounded font-medium transition-all inline-flex items-center gap-1.5 {{ request()->routeIs('signals.*') ? 'bg-brand text-white font-semibold shadow-sm' : 'bg-panel text-muted hover:text-main' }}">
+            <span>Sinyal</span>
+            <span class="h-1.5 w-1.5 rounded-full bg-up animate-pulse"></span>
+        </a>
+        <a href="{{ route('screener.index') }}" class="snap-start shrink-0 px-3 py-1 rounded font-medium transition-all {{ request()->routeIs('screener.*') ? 'bg-brand text-white font-semibold shadow-sm' : 'bg-panel text-muted hover:text-main' }}">
+            Screener
+        </a>
+        <a href="{{ route('portfolio.index') }}" class="snap-start shrink-0 px-3 py-1 rounded font-medium transition-all {{ request()->routeIs('portfolio.*') ? 'bg-brand text-white font-semibold shadow-sm' : 'bg-panel text-muted hover:text-main' }}">
+            Portofolio
+        </a>
+        <a href="{{ route('paper-trading.index') }}" class="snap-start shrink-0 px-3 py-1 rounded font-medium transition-all {{ request()->routeIs('paper-trading.*') ? 'bg-brand text-white font-semibold shadow-sm' : 'bg-panel text-muted hover:text-main' }}">
+            Paper Trading
+        </a>
+        <a href="{{ route('backtest.index') }}" class="snap-start shrink-0 px-3 py-1 rounded font-medium transition-all {{ request()->routeIs('backtest.*') ? 'bg-brand text-white font-semibold shadow-sm' : 'bg-panel text-muted hover:text-main' }}">
+            Backtester
+        </a>
+    </nav>
     </div>
 
     <!-- Global Feedback Alert Toasts -->
@@ -777,26 +834,6 @@
             </div>
         </div>
     </footer>
-
-    <!-- Mobile Bottom Navigation Bar -->
-    <div class="lg:hidden fixed bottom-0 left-0 right-0 bg-surface border-t border-theme z-50 flex items-center justify-around py-1.5 text-[10px]">
-        <a href="{{ route('dashboard') }}" class="flex flex-col items-center {{ request()->routeIs('dashboard') ? 'text-brand font-semibold' : 'text-muted' }}">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-            <span>Dashboard</span>
-        </a>
-        <a href="{{ route('stocks.show', 'BBCA.JK') }}" class="flex flex-col items-center {{ request()->routeIs('stocks.*') ? 'text-brand font-semibold' : 'text-muted' }}">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/></svg>
-            <span>Grafik</span>
-        </a>
-        <a href="{{ route('signals.index') }}" class="flex flex-col items-center {{ request()->routeIs('signals.*') ? 'text-brand font-semibold' : 'text-muted' }}">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-            <span>Sinyal</span>
-        </a>
-        <a href="{{ route('paper-trading.index') }}" class="flex flex-col items-center {{ request()->routeIs('paper-trading.*') ? 'text-brand font-semibold' : 'text-muted' }}">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-            <span>Portofolio</span>
-        </a>
-    </div>
 
     <!-- Global Watchlist Toast Notification (2s) -->
     <div 

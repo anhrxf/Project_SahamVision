@@ -25,11 +25,11 @@ class BacktestEngine
             ->map(function ($p) {
                 return [
                     'date' => $p->date->format('Y-m-d'),
-                    'open' => (float)$p->open,
-                    'high' => (float)$p->high,
-                    'low' => (float)$p->low,
-                    'close' => (float)$p->close,
-                    'volume' => (int)$p->volume,
+                    'open' => (float) $p->open,
+                    'high' => (float) $p->high,
+                    'low' => (float) $p->low,
+                    'close' => (float) $p->close,
+                    'volume' => (int) $p->volume,
                 ];
             })->toArray();
 
@@ -78,7 +78,7 @@ class BacktestEngine
                 }
 
                 if ($hitTP || $hitSL || $i === $count - 1) {
-                    if (!$hitTP && !$hitSL) {
+                    if (! $hitTP && ! $hitSL) {
                         $exitReason = 'End of Backtest Period';
                     }
 
@@ -156,12 +156,12 @@ class BacktestEngine
 
         // Metrics Computation
         $totalTrades = count($trades);
-        $winningTrades = count(array_filter($trades, fn($t) => $t['is_win']));
+        $winningTrades = count(array_filter($trades, fn ($t) => $t['is_win']));
         $losingTrades = $totalTrades - $winningTrades;
         $winRate = $totalTrades > 0 ? round(($winningTrades / $totalTrades) * 100, 1) : 0;
 
-        $grossProfit = array_sum(array_map(fn($t) => max(0, $t['profit_nominal']), $trades));
-        $grossLoss = abs(array_sum(array_map(fn($t) => min(0, $t['profit_nominal']), $trades)));
+        $grossProfit = array_sum(array_map(fn ($t) => max(0, $t['profit_nominal']), $trades));
+        $grossLoss = abs(array_sum(array_map(fn ($t) => min(0, $t['profit_nominal']), $trades)));
         $profitFactor = $grossLoss > 0 ? round($grossProfit / $grossLoss, 2) : ($grossProfit > 0 ? 9.99 : 1.0);
 
         $netProfitPercent = round((($balance - 100000000) / 100000000) * 100, 2);

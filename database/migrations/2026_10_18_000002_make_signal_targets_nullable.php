@@ -2,8 +2,8 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -27,12 +27,12 @@ return new class extends Migration
             ->whereIn('stock_id', $idxStockIds)
             ->whereIn('signal_type', ['SELL', 'STRONG SELL'])
             ->update([
-                'signal_type'       => 'AVOID',
-                'entry_price'       => null,
-                'stop_loss'         => null,
-                'take_profit_1'     => null,
-                'take_profit_2'     => null,
-                'take_profit_3'     => null,
+                'signal_type' => 'AVOID',
+                'entry_price' => null,
+                'stop_loss' => null,
+                'take_profit_1' => null,
+                'take_profit_2' => null,
+                'take_profit_3' => null,
                 'risk_reward_ratio' => null,
             ]);
     }

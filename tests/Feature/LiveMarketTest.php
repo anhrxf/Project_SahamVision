@@ -3,8 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Stock;
-use App\Services\YahooFinanceService;
-use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class LiveMarketTest extends TestCase
@@ -59,8 +57,8 @@ class LiveMarketTest extends TestCase
                     'change_price',
                     'change_percent',
                     'data_source',
-                ]
-            ]
+                ],
+            ],
         ]);
 
         $symbols = collect($response->json('data'))->pluck('symbol')->toArray();
@@ -89,7 +87,7 @@ class LiveMarketTest extends TestCase
                     'bid_pressure_percent',
                     'offer_pressure_percent',
                     'status',
-                ]
+                ],
             ]);
 
             $bids = $response->json('data.bids');
@@ -117,8 +115,8 @@ class LiveMarketTest extends TestCase
                     'low',
                     'close',
                     'volume',
-                ]
-            ]
+                ],
+            ],
         ]);
         $data = $response->json('data');
         $this->assertIsArray($data);
@@ -143,8 +141,8 @@ class LiveMarketTest extends TestCase
                     'lot',
                     'action',
                     'color',
-                ]
-            ]
+                ],
+            ],
         ]);
     }
 }

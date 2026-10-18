@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Stock;
-use App\Services\MarketStatusService;
 use Carbon\Carbon;
 use Tests\TestCase;
 
@@ -85,7 +84,7 @@ class DashboardStockbitTest extends TestCase
             $this->assertGreaterThan(0, $item['volume'], 'Volume leader must have volume > 0');
             $stock = Stock::where('symbol', $item['symbol'])->first();
             if ($stock) {
-                $this->assertTrue((bool)$stock->is_active, 'Stock must be active');
+                $this->assertTrue((bool) $stock->is_active, 'Stock must be active');
                 $this->assertEquals('idx', $stock->category, 'Stock must belong to idx category');
             }
         }
@@ -101,7 +100,7 @@ class DashboardStockbitTest extends TestCase
             $this->assertGreaterThan(0, $item['value'], 'Value leader must have value > 0');
             $stock = Stock::where('symbol', $item['symbol'])->first();
             if ($stock) {
-                $this->assertTrue((bool)$stock->is_active, 'Stock must be active');
+                $this->assertTrue((bool) $stock->is_active, 'Stock must be active');
                 $this->assertEquals('idx', $stock->category, 'Stock must belong to idx category');
             }
         }
@@ -113,8 +112,8 @@ class DashboardStockbitTest extends TestCase
     public function test_sparklines_rejects_over_50_symbols_and_returns_array_for_valid(): void
     {
         // Rejects > 50 symbols
-        $manySymbols = array_map(fn($i) => "STK{$i}.JK", range(1, 51));
-        $rejectResponse = $this->getJson('/api/v1/sparklines?symbols=' . implode(',', $manySymbols));
+        $manySymbols = array_map(fn ($i) => "STK{$i}.JK", range(1, 51));
+        $rejectResponse = $this->getJson('/api/v1/sparklines?symbols='.implode(',', $manySymbols));
         $rejectResponse->assertStatus(422);
 
         // Valid symbols return array structure

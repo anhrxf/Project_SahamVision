@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Stock;
-use App\Models\BacktestResult;
 use App\Services\BacktestEngine;
 use Illuminate\Http\Request;
 
@@ -22,7 +21,7 @@ class BacktestController extends Controller
 
         $selectedSymbol = $request->get('symbol', 'BBCA.JK');
         $selectedStrategy = $request->get('strategy', 'CONFLUENCE_PRO');
-        $selectedPeriod = (int)$request->get('period', 180);
+        $selectedPeriod = (int) $request->get('period', 180);
 
         $selectedStock = Stock::where('symbol', $selectedSymbol)->first() ?? $stocks->first();
 

@@ -26,6 +26,7 @@ class TechnicalAnalysisService
             $sma[$i] = $prices[$i];
         }
         ksort($sma);
+
         return $sma;
     }
 
@@ -45,7 +46,7 @@ class TechnicalAnalysisService
         // Seed with SMA
         $initialSlice = array_slice($prices, 0, $period);
         $currentEma = array_sum($initialSlice) / $period;
-        
+
         for ($i = 0; $i < $period - 1; $i++) {
             $ema[$i] = $prices[$i];
         }
@@ -145,7 +146,7 @@ class TechnicalAnalysisService
     {
         $count = count($prices);
         $sma = $this->calculateSMA($prices, $period);
-        
+
         $upper = [];
         $lower = [];
         $bandwidth = [];
@@ -155,6 +156,7 @@ class TechnicalAnalysisService
                 $upper[$i] = $prices[$i];
                 $lower[$i] = $prices[$i];
                 $bandwidth[$i] = 0;
+
                 continue;
             }
 
@@ -182,8 +184,8 @@ class TechnicalAnalysisService
 
         // Squeeze detection: bandwidth in lowest 20% of past 50 bars
         $recentBw = array_slice($bandwidth, -50);
-        $minBw = min($recentBw);
-        $isSqueeze = ($currentBw <= $minBw * 1.15);
+        $minBw = ! empty($recentBw) ? min($recentBw) : 0;
+        $isSqueeze = ($minBw > 0 && $currentBw <= $minBw * 1.15);
 
         return [
             'upper' => $upper,
@@ -254,6 +256,7 @@ class TechnicalAnalysisService
         for ($i = 0; $i < $count; $i++) {
             if ($i < $periodK - 1) {
                 $fastK[$i] = 50.0;
+
                 continue;
             }
 
@@ -357,7 +360,7 @@ class TechnicalAnalysisService
                 'r3' => round($camR3, 2),
                 's3' => round($camS3, 2),
                 's4' => round($camS4, 2),
-            ]
+            ],
         ];
     }
 
@@ -367,7 +370,9 @@ class TechnicalAnalysisService
     public function detectCandlestickPatterns(array $candles): array
     {
         $count = count($candles);
-        if ($count < 3) return [];
+        if ($count < 3) {
+            return [];
+        }
 
         $curr = $candles[$count - 1];
         $prev = $candles[$count - 2];
@@ -390,7 +395,7 @@ class TechnicalAnalysisService
                 'name' => 'Hammer / Bullish Pinbar',
                 'sentiment' => 'BULLISH',
                 'description' => 'Penolakan harga turun yang kuat di area support, indikasi pembalikan arah naik.',
-                'weight' => 20
+                'weight' => 20,
             ];
         }
 
@@ -400,27 +405,27 @@ class TechnicalAnalysisService
                 'name' => 'Shooting Star / Bearish Pinbar',
                 'sentiment' => 'BEARISH',
                 'description' => 'Penolakan harga naik di resistance, indikasi pembalikan arah turun.',
-                'weight' => 20
+                'weight' => 20,
             ];
         }
 
         // Bullish Engulfing
-        if (!$prevIsGreen && $currIsGreen && ($curr['open'] <= $prev['close']) && ($curr['close'] > $prev['open'])) {
+        if (! $prevIsGreen && $currIsGreen && ($curr['open'] <= $prev['close']) && ($curr['close'] > $prev['open'])) {
             $patterns[] = [
                 'name' => 'Bullish Engulfing',
                 'sentiment' => 'BULLISH',
                 'description' => 'Candle hijau menelan candle merah sebelumnya, konfirmasi dominasi buyer.',
-                'weight' => 25
+                'weight' => 25,
             ];
         }
 
         // Bearish Engulfing
-        if ($prevIsGreen && !$currIsGreen && ($curr['open'] >= $prev['close']) && ($curr['close'] < $prev['open'])) {
+        if ($prevIsGreen && ! $currIsGreen && ($curr['open'] >= $prev['close']) && ($curr['close'] < $prev['open'])) {
             $patterns[] = [
                 'name' => 'Bearish Engulfing',
                 'sentiment' => 'BEARISH',
                 'description' => 'Candle merah menelan candle hijau sebelumnya, konfirmasi dominasi seller.',
-                'weight' => 25
+                'weight' => 25,
             ];
         }
 
@@ -431,7 +436,7 @@ class TechnicalAnalysisService
                 'name' => 'Morning Star',
                 'sentiment' => 'BULLISH',
                 'description' => 'Formasi bintang fajar 3 candle, sinyal pembalikan tren bullish terkuat.',
-                'weight' => 30
+                'weight' => 30,
             ];
         }
 
@@ -444,7 +449,9 @@ class TechnicalAnalysisService
     public function detectDivergence(array $candles, array $rsiSeries): array
     {
         $count = count($candles);
-        if ($count < 30) return [];
+        if ($count < 30) {
+            return [];
+        }
 
         $divergences = [];
 
@@ -469,7 +476,7 @@ class TechnicalAnalysisService
                 'type' => 'BULLISH DIVERGENCE',
                 'sentiment' => 'STRONG_BULLISH',
                 'description' => 'Harga membuat lower low/double bottom namun indikator RSI membuat higher low. Sinyal pembalikan naik akurasi 85%+!',
-                'weight' => 30
+                'weight' => 30,
             ];
         }
 
@@ -488,7 +495,7 @@ class TechnicalAnalysisService
                 'type' => 'BEARISH DIVERGENCE',
                 'sentiment' => 'STRONG_BEARISH',
                 'description' => 'Harga naik membentuk higher high namun kekuatan momentum RSI melemah (lower high). Waspada potensi koreksi tajam.',
-                'weight' => 30
+                'weight' => 30,
             ];
         }
 

@@ -2,9 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Stock;
-use App\Models\Signal;
 use App\Models\PaperTrade;
+use App\Models\Stock;
 use Illuminate\Http\Request;
 
 class PaperTradingController extends Controller
@@ -28,7 +27,7 @@ class PaperTradingController extends Controller
         $initialCapital = 100000000; // Rp 100.000.000
         $realizedPnlTotal = PaperTrade::where('status', 'CLOSED')->sum('realized_pnl');
         $investedOpen = $openTrades->sum('total_invested');
-        $unrealizedPnlTotal = $openTrades->sum(fn($t) => $t->unrealized_pnl);
+        $unrealizedPnlTotal = $openTrades->sum(fn ($t) => $t->unrealized_pnl);
 
         $cashBalance = $initialCapital + $realizedPnlTotal - $investedOpen;
         $totalEquity = $cashBalance + $investedOpen + $unrealizedPnlTotal;
@@ -69,15 +68,15 @@ class PaperTradingController extends Controller
             return back()->with('error', 'Instrumen saham IDX hanya mendukung posisi BUY.')->withErrors(['trade_type' => 'Instrumen saham IDX hanya mendukung posisi BUY.']);
         }
 
-        $entryPrice = $request->filled('entry_price') ? (float)$request->entry_price : (float)$stock->current_price;
-        $totalInvested = $entryPrice * (int)$request->shares_count;
+        $entryPrice = $request->filled('entry_price') ? (float) $request->entry_price : (float) $stock->current_price;
+        $totalInvested = $entryPrice * (int) $request->shares_count;
 
         PaperTrade::create([
             'stock_id' => $stock->id,
             'signal_id' => $request->signal_id,
             'trade_type' => $request->trade_type,
             'entry_price' => $entryPrice,
-            'shares_count' => (int)$request->shares_count,
+            'shares_count' => (int) $request->shares_count,
             'total_invested' => $totalInvested,
             'stop_loss' => $request->stop_loss,
             'take_profit' => $request->take_profit,
@@ -106,7 +105,7 @@ class PaperTradingController extends Controller
             : 0;
 
         $reason = $request->input('close_reason');
-        if (!in_array($reason, ['TAKE_PROFIT', 'CUT_LOSS', 'MANUAL'])) {
+        if (! in_array($reason, ['TAKE_PROFIT', 'CUT_LOSS', 'MANUAL'])) {
             if ($trade->take_profit && (($trade->trade_type === 'BUY' && $exitPrice >= $trade->take_profit) || ($trade->trade_type === 'SELL' && $exitPrice <= $trade->take_profit))) {
                 $reason = 'TAKE_PROFIT';
             } elseif ($trade->stop_loss && (($trade->trade_type === 'BUY' && $exitPrice <= $trade->stop_loss) || ($trade->trade_type === 'SELL' && $exitPrice >= $trade->stop_loss))) {
@@ -126,12 +125,13 @@ class PaperTradingController extends Controller
         ]);
 
         return redirect()->route('paper-trading.index')
-            ->with('success', "Posisi {$trade->stock->symbol} berhasil ditutup ({$reason}) dengan PnL: " . ($pnl >= 0 ? '+' : '') . number_format($pnl, 0, ',', '.') . " ({$pnlPercent}%)");
+            ->with('success', "Posisi {$trade->stock->symbol} berhasil ditutup ({$reason}) dengan PnL: ".($pnl >= 0 ? '+' : '').number_format($pnl, 0, ',', '.')." ({$pnlPercent}%)");
     }
 
     public function reset()
     {
         PaperTrade::truncate();
+
         return redirect()->route('paper-trading.index')
             ->with('success', 'Portofolio Paper Trading berhasil direset ke saldo awal Rp 100.000.000.');
     }

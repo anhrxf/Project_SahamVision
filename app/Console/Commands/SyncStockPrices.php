@@ -34,15 +34,15 @@ class SyncStockPrices extends Command
     protected $description = 'Sinkronisasi harga semua saham BEI dari Yahoo Finance (batch)';
 
     private const DEFAULT_WATCHLIST = [
-        'BBCA.JK','BBRI.JK','BMRI.JK','BBNI.JK','ASII.JK',
-        'TLKM.JK','GOTO.JK','BRIS.JK','EXCL.JK','TOWR.JK',
-        'KLBF.JK','UNVR.JK','INDF.JK','GGRM.JK','SIDO.JK',
-        'PGAS.JK','HRTA.JK','ESSA.JK','ISAT.JK','MAPI.JK',
+        'BBCA.JK', 'BBRI.JK', 'BMRI.JK', 'BBNI.JK', 'ASII.JK',
+        'TLKM.JK', 'GOTO.JK', 'BRIS.JK', 'EXCL.JK', 'TOWR.JK',
+        'KLBF.JK', 'UNVR.JK', 'INDF.JK', 'GGRM.JK', 'SIDO.JK',
+        'PGAS.JK', 'HRTA.JK', 'ESSA.JK', 'ISAT.JK', 'MAPI.JK',
     ];
 
     public function __construct(
         private YahooFinanceService $yahooService,
-        private TwelveDataService   $tdService,
+        private TwelveDataService $tdService,
     ) {
         parent::__construct();
     }
@@ -57,24 +57,25 @@ class SyncStockPrices extends Command
 
         if (empty($symbols)) {
             $this->warn('Tidak ada saham yang akan disinkronisasi.');
+
             return Command::SUCCESS;
         }
 
         $total = count($symbols);
         $this->info("Sinkronisasi {$total} saham dari Yahoo Finance (batch 50/request)...");
 
-        $updated  = 0;
-        $failed   = 0;
-        $skipped  = 0;
+        $updated = 0;
+        $failed = 0;
+        $skipped = 0;
         $notFound = 0;
 
         // Proses per batch 50
         $chunks = array_chunk($symbols, 50);
-        $batch  = 0;
+        $batch = 0;
 
         foreach ($chunks as $chunk) {
             $batch++;
-            $this->line("  Batch {$batch}/" . count($chunks) . " (" . count($chunk) . " saham)...");
+            $this->line("  Batch {$batch}/".count($chunks).' ('.count($chunk).' saham)...');
 
             $quotes = $this->yahooService->getBatchQuotes($chunk);
 
@@ -91,33 +92,36 @@ class SyncStockPrices extends Command
 
                 if (! $stock) {
                     $notFound++;
+
                     continue;
                 }
 
                 if ($stock->data_source === 'verified') {
                     $skipped++;
+
                     continue;
                 }
 
                 if (! $quote || $quote['price'] <= 0) {
                     $failed++;
+
                     continue;
                 }
 
                 $close = $quote['price'];
-                $prev  = $quote['prev_close'] ?: $close;
+                $prev = $quote['prev_close'] ?: $close;
 
                 $updateRows[] = [
-                    'id'              => $stock->id,
-                    'current_price'   => $close,
-                    'previous_close'  => $prev,
-                    'change_price'    => round($close - $prev, 2),
-                    'change_percent'  => $prev > 0 ? round(($close - $prev) / $prev * 100, 2) : 0,
-                    'day_high'        => $quote['high'],
-                    'day_low'         => $quote['low'],
-                    'volume'          => $quote['volume'],
-                    'data_source'     => 'delayed',
-                    'updated_at'      => now()->toDateTimeString(),
+                    'id' => $stock->id,
+                    'current_price' => $close,
+                    'previous_close' => $prev,
+                    'change_price' => round($close - $prev, 2),
+                    'change_percent' => $prev > 0 ? round(($close - $prev) / $prev * 100, 2) : 0,
+                    'day_high' => $quote['high'],
+                    'day_low' => $quote['low'],
+                    'volume' => $quote['volume'],
+                    'data_source' => 'delayed',
+                    'updated_at' => now()->toDateTimeString(),
                 ];
 
                 $updated++;
@@ -132,7 +136,7 @@ class SyncStockPrices extends Command
                 }
             }
 
-            $this->line("    OK: " . count($updateRows) . " diperbarui dari batch ini.");
+            $this->line('    OK: '.count($updateRows).' diperbarui dari batch ini.');
         }
 
         // Sinkronisasi USD/IDR sekalian
@@ -161,23 +165,30 @@ class SyncStockPrices extends Command
     private function syncUsdIdr(bool $silent = false): int
     {
         if (! $this->tdService->isConfigured()) {
-            if (! $silent) $this->warn('Twelve Data API key belum dikonfigurasi — USD/IDR dilewati.');
+            if (! $silent) {
+                $this->warn('Twelve Data API key belum dikonfigurasi — USD/IDR dilewati.');
+            }
+
             return Command::SUCCESS;
         }
 
-        if (! $silent) $this->info('Mengambil kurs USD/IDR dari Twelve Data...');
+        if (! $silent) {
+            $this->info('Mengambil kurs USD/IDR dari Twelve Data...');
+        }
 
         $quote = $this->tdService->getQuote('USD/IDR');
 
         if ($quote && $quote['price'] > 0) {
             Cache::put('live_usdidr', $quote['price'], 600);
             if (! $silent) {
-                $this->info('USD/IDR: Rp ' . number_format($quote['price'], 0, ',', '.'));
+                $this->info('USD/IDR: Rp '.number_format($quote['price'], 0, ',', '.'));
             } else {
-                $this->line('  USD/IDR: Rp ' . number_format($quote['price'], 0, ',', '.'));
+                $this->line('  USD/IDR: Rp '.number_format($quote['price'], 0, ',', '.'));
             }
         } else {
-            if (! $silent) $this->warn('Gagal mendapatkan kurs USD/IDR.');
+            if (! $silent) {
+                $this->warn('Gagal mendapatkan kurs USD/IDR.');
+            }
         }
 
         return Command::SUCCESS;
@@ -187,7 +198,7 @@ class SyncStockPrices extends Command
     {
         if ($raw = $this->option('symbols')) {
             return array_map(
-                fn($s) => str_contains(strtoupper($s), '.JK') ? strtoupper($s) : strtoupper($s) . '.JK',
+                fn ($s) => str_contains(strtoupper($s), '.JK') ? strtoupper($s) : strtoupper($s).'.JK',
                 array_filter(array_map('trim', explode(',', $raw)))
             );
         }
@@ -198,6 +209,7 @@ class SyncStockPrices extends Command
 
         // Default dan --all: semua saham IDX aktif
         $limit = max(1, (int) $this->option('limit'));
+
         return Stock::where('is_active', true)
             ->where('category', 'idx')
             ->whereNotIn('data_source', ['verified'])

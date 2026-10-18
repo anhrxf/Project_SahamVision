@@ -2,8 +2,8 @@
 
 namespace Tests\Feature;
 
-use Tests\TestCase;
 use App\Models\Stock;
+use Tests\TestCase;
 
 class StockAnalysisTest extends TestCase
 {
@@ -21,7 +21,7 @@ class StockAnalysisTest extends TestCase
         $stock = Stock::first();
         $this->assertNotNull($stock);
 
-        $response = $this->get('/stocks/' . $stock->clean_symbol);
+        $response = $this->get('/stocks/'.$stock->clean_symbol);
         $response->assertStatus(200);
         $response->assertSee($stock->clean_symbol);
         $response->assertSee('Orderbook');
@@ -66,8 +66,8 @@ class StockAnalysisTest extends TestCase
                 'top_gainers',
                 'top_losers',
                 'system_winrate',
-                'timestamp'
-            ]
+                'timestamp',
+            ],
         ]);
     }
 
@@ -78,7 +78,7 @@ class StockAnalysisTest extends TestCase
         $response->assertJsonStructure([
             'status',
             'timestamp',
-            'data'
+            'data',
         ]);
     }
 }

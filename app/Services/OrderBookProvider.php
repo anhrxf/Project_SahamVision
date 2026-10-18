@@ -8,9 +8,6 @@ interface OrderBookProvider
 {
     /**
      * Get order book depth for a stock.
-     *
-     * @param Stock $stock
-     * @return array
      */
     public function getOrderBook(Stock $stock): array;
 }

@@ -176,9 +176,11 @@
                             </div>
                         </div>
 
-                        <!-- Mini Chart SVG 64x24 px -->
+                        <!-- Mini Chart SVG 64x24 px dengan Dashed Baseline Prev Close -->
                         <div class="flex-shrink-0 px-1">
                             <svg class="w-16 h-6" viewBox="0 0 64 24" fill="none">
+                                <line x1="0" :y1="item.sparklineBaselineY || 12" x2="64" :y2="item.sparklineBaselineY || 12"
+                                      stroke="currentColor" stroke-dasharray="2 2" class="text-theme opacity-70" stroke-width="1" />
                                 <polyline fill="none"
                                           :stroke="item.change_percent >= 0 ? '#089981' : '#F23645'"
                                           stroke-width="1.5"
@@ -233,14 +235,21 @@
                         </span>
                     </div>
 
-                    <!-- Label Status Penutupan / Berjalan -->
+                    <!-- Label Status Penutupan / Berjalan (Realtime) -->
                     <div class="text-[11px] text-muted flex items-center gap-1.5">
                         <template x-if="!isMarketOpen">
-                            <span class="px-1.5 py-0.5 rounded text-[10px] bg-surface-hover text-muted border border-theme">Penutupan 16 Okt 2026</span>
+                            <span class="px-1.5 py-0.5 rounded text-[10px] bg-surface-hover text-muted border border-theme flex items-center gap-1">
+                                <span class="w-1.5 h-1.5 rounded-full bg-muted"></span>
+                                <span>Pasar Tutup (<span x-text="ihsgCurrent.asOf || 'Penutupan IDX'"></span>)</span>
+                            </span>
                         </template>
                         <template x-if="isMarketOpen">
-                            <span class="px-1.5 py-0.5 rounded text-[10px] bg-up/10 text-up border border-up/20">Sesi Berjalan</span>
+                            <span class="px-1.5 py-0.5 rounded text-[10px] bg-up/10 text-up border border-up/20 flex items-center gap-1">
+                                <span class="w-1.5 h-1.5 rounded-full bg-up animate-pulse"></span>
+                                <span>Sesi Berjalan (Realtime 5s)</span>
+                            </span>
                         </template>
+                        <span class="px-1.5 py-0.5 rounded text-[10px] bg-surface-hover text-muted border border-theme" x-text="chartSourceLabel"></span>
                     </div>
                 </div>
 
@@ -268,20 +277,22 @@
 
             <!-- Kontainer Grafik -->
             <div class="relative w-full p-2" style="min-height: 440px;">
-                <!-- Tooltip OHLC -->
-                <div class="flex items-center gap-3 text-[11px] text-muted tabular-nums mb-1 px-1">
-                    <span>O: <strong class="text-main" x-text="ohlc.o">-</strong></span>
-                    <span>H: <strong class="text-main" x-text="ohlc.h">-</strong></span>
-                    <span>L: <strong class="text-main" x-text="ohlc.l">-</strong></span>
-                    <span>C: <strong class="text-main" x-text="ohlc.c">-</strong></span>
-                    <span x-show="ohlc.v">Vol: <strong class="text-main" x-text="ohlc.v">-</strong></span>
+                <!-- Tooltip Crosshair OHLC + Diff + Volume -->
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted tabular-nums mb-1 px-2 py-1 rounded bg-surface-hover/50 border border-theme/40">
+                    <span x-show="ohlc.time" class="text-main font-mono text-[10px]" x-text="ohlc.time"></span>
+                    <span>O: <strong class="text-main font-mono" x-text="ohlc.o">-</strong></span>
+                    <span>H: <strong class="text-main font-mono" x-text="ohlc.h">-</strong></span>
+                    <span>L: <strong class="text-main font-mono" x-text="ohlc.l">-</strong></span>
+                    <span>C: <strong class="text-main font-mono" x-text="ohlc.c">-</strong></span>
+                    <span x-show="ohlc.chg" :class="ohlc.isUp ? 'text-up font-semibold' : 'text-down font-semibold'" x-text="ohlc.chg"></span>
+                    <span x-show="ohlc.v">Vol: <strong class="text-main font-mono" x-text="ohlc.v">-</strong></span>
                 </div>
 
                 <div x-ref="chartContainer" class="w-full h-[400px]"></div>
 
                 <!-- Loading Overlay -->
                 <div x-show="chartLoading" class="absolute inset-0 bg-surface/70 flex items-center justify-center text-xs text-muted">
-                    Memuat data grafik...
+                    Memuat data grafik IHSG...
                 </div>
             </div>
         </div>
@@ -291,16 +302,31 @@
              :class="{ 'hidden md:flex': mobileTab !== 'movers', 'flex': mobileTab === 'movers' }">
             <!-- Header & Tab Movers -->
             <div class="p-2.5 border-b border-theme space-y-2">
-                <div class="flex items-center justify-between">
+                <div class="flex items-center justify-between gap-1 flex-wrap">
                     <h2 class="text-xs font-bold text-main tracking-wide uppercase">Pergerakan Pasar</h2>
-                    <!-- Filter Papan -->
-                    <select x-model="boardFilter" @change="fetchMarketMovers()" class="bg-surface-hover border border-theme text-main text-[11px] rounded px-1.5 py-0.5 focus:outline-none">
-                        <option value="">Semua Papan</option>
-                        <option value="Utama">Utama</option>
-                        <option value="Pengembangan">Pengembangan</option>
-                        <option value="Akselerasi">Akselerasi</option>
-                        <option value="Ekonomi Baru">Ekonomi Baru</option>
-                    </select>
+                    <!-- Multi-Filter: Papan, Harga, Volume -->
+                    <div class="flex items-center gap-1">
+                        <select x-model="boardFilter" @change="fetchMarketMovers()" class="bg-surface-hover border border-theme text-main text-[11px] rounded px-1.5 py-0.5 focus:outline-none">
+                            <option value="">Semua Papan</option>
+                            <option value="Utama">Utama</option>
+                            <option value="Pengembangan">Pengembangan</option>
+                            <option value="Akselerasi">Akselerasi</option>
+                            <option value="Pemantauan Khusus">Pemantauan Khusus</option>
+                            <option value="Ekonomi Baru">Ekonomi Baru</option>
+                        </select>
+                        <select x-model="priceFilter" @change="fetchMarketMovers()" class="bg-surface-hover border border-theme text-main text-[11px] rounded px-1.5 py-0.5 focus:outline-none">
+                            <option value="all">Semua Harga</option>
+                            <option value="under200">&lt; Rp 200</option>
+                            <option value="200to5000">Rp 200 - 5.000</option>
+                            <option value="over5000">&gt; Rp 5.000</option>
+                        </select>
+                        <select x-model="volumeFilter" @change="fetchMarketMovers()" class="bg-surface-hover border border-theme text-main text-[11px] rounded px-1.5 py-0.5 focus:outline-none">
+                            <option value="all">Semua Vol</option>
+                            <option value="10000">&gt; 10k lot</option>
+                            <option value="50000">&gt; 50k lot</option>
+                            <option value="100000">&gt; 100k lot</option>
+                        </select>
+                    </div>
                 </div>
 
                 <!-- Tabs: Top Gainer | Top Loser | Top Volume | Top Value -->
@@ -329,32 +355,40 @@
                                 </svg>
                             </button>
                             <div class="flex flex-col min-w-0">
-                                <div class="flex items-center gap-1">
+                                <div class="flex items-center gap-1 flex-wrap">
                                     <span class="font-bold text-main leading-tight" x-text="stk.symbol.replace('.JK', '')"></span>
                                     <template x-if="stk.is_ara">
-                                        <span class="px-1 py-0.2 rounded text-[9px] font-bold bg-up/10 text-up leading-tight">ARA</span>
+                                        <span class="px-1 py-0.2 rounded text-[9px] font-bold bg-up/15 text-up border border-up/30 leading-tight">ARA</span>
                                     </template>
                                     <template x-if="stk.is_arb">
-                                        <span class="px-1 py-0.2 rounded text-[9px] font-bold bg-down/10 text-down leading-tight">ARB</span>
+                                        <span class="px-1 py-0.2 rounded text-[9px] font-bold bg-down/15 text-down border border-down/30 leading-tight">ARB</span>
                                     </template>
+                                    <span class="text-[9px] px-1 py-0.2 rounded text-muted bg-surface-hover/60 border border-theme/40" x-text="stk.board || 'Utama'"></span>
                                 </div>
-                                <span class="text-[10px] text-muted truncate max-w-[90px]" x-text="stk.name"></span>
+                                <span class="text-[10px] text-muted truncate max-w-[85px]" x-text="stk.name"></span>
                             </div>
+                        </div>
+
+                        <!-- Mini Sparkline Row -->
+                        <div class="hidden sm:block flex-shrink-0 px-1">
+                            <svg class="w-12 h-5" viewBox="0 0 52 24" fill="none">
+                                <line x1="0" :y1="stk.sparkline_baseline_y || 12" x2="52" :y2="stk.sparkline_baseline_y || 12"
+                                      stroke="currentColor" stroke-dasharray="2 2" class="text-theme opacity-50" stroke-width="1" />
+                                <polyline fill="none"
+                                          :stroke="stk.change_percent >= 0 ? '#089981' : '#F23645'"
+                                          stroke-width="1.4"
+                                          stroke-linecap="round"
+                                          stroke-linejoin="round"
+                                          :points="stk.sparkline_svg || '2,12 50,12'" />
+                            </svg>
                         </div>
 
                         <!-- Harga & Metrik Tab -->
                         <div class="flex flex-col items-end pl-1 flex-shrink-0 leading-tight">
                             <div class="flex items-center gap-1">
                                 <span class="font-semibold text-main" x-text="formatNumber(stk.price)"></span>
-                                <!-- Badge Sumber Data Kecil -->
-                                <span class="text-[9px] px-1 py-0.2 rounded font-medium"
-                                      :class="{
-                                          'bg-blue-500/10 text-blue-400': stk.data_source === 'verified',
-                                          'bg-amber-500/10 text-amber-500': stk.data_source === 'delayed',
-                                          'bg-purple-500/10 text-purple-400': stk.data_source === 'estimate',
-                                          'bg-muted/15 text-muted': stk.data_source === 'simulated'
-                                      }"
-                                      x-text="formatDataSourceBadge(stk.data_source)"></span>
+                                <span class="text-[9px] px-1 py-0.2 rounded font-medium bg-surface-hover text-muted border border-theme/40"
+                                      x-text="stk.source_label || formatDataSourceBadge(stk.data_source)"></span>
                             </div>
                             <template x-if="moverTab === 'gainers' || moverTab === 'losers'">
                                 <span class="text-[10px] font-semibold"
@@ -362,10 +396,10 @@
                                       x-text="(stk.change_percent >= 0 ? '+' : '') + Number(stk.change_percent).toFixed(2) + '%'"></span>
                             </template>
                             <template x-if="moverTab === 'volume'">
-                                <span class="text-[10px] text-muted" x-text="stk.volume_formatted || stk.formatted_volume || formatVolume(stk.volume)"></span>
+                                <span class="text-[10px] text-muted font-mono" x-text="stk.volume_formatted || stk.formatted_volume || formatVolume(stk.volume)"></span>
                             </template>
                             <template x-if="moverTab === 'value'">
-                                <span class="text-[10px] text-muted" x-text="stk.value_formatted || stk.formatted_value"></span>
+                                <span class="text-[10px] text-muted font-mono" x-text="stk.value_formatted || stk.formatted_value"></span>
                             </template>
                         </div>
                     </a>
@@ -373,30 +407,29 @@
 
                 <!-- Empty State jika tidak ada saham naik -->
                 <div x-show="moverTab === 'gainers' && movers.length === 0 && !moversLoading" class="p-6 text-center text-xs text-muted">
-                    Tidak ada saham naik
+                    Tidak ada saham naik pada filter yang dipilih.
                 </div>
 
                 <!-- Empty State umum -->
                 <div x-show="movers.length === 0 && !moversLoading && moverTab !== 'gainers'" class="p-6 text-center text-xs text-muted">
-                    Tidak ada data pergerakan pasar.
+                    Tidak ada data pergerakan pasar untuk filter ini.
                 </div>
             </div>
 
-            <!-- Footer Movers: Tombol Lihat 20 & Catatan Data Simulasi -->
-            <div class="p-2 border-t border-theme flex flex-col gap-1.5 bg-surface">
+            <!-- Footer Movers: Tombol Limit & Status Sumber Data -->
+            <div class="p-2 border-t border-theme flex items-center justify-between gap-1.5 bg-surface text-[11px]">
                 <button type="button"
-                        @click="toggleMoverLimit()"
-                        class="btn btn-secondary w-full py-1 text-[11px] justify-center">
-                    <span x-text="moverLimit === 10 ? 'Lihat 20' : 'Tampilkan 10'"></span>
+                        @click="cycleMoverLimit()"
+                        class="btn btn-secondary py-1 px-3 text-[11px] justify-center">
+                    <span x-text="'Tampilkan ' + moverLimit + ' Emiten'"></span>
                 </button>
-                <div x-show="hasSimulatedMovers" class="text-[10px] text-muted text-center italic">
-                    Sebagian data simulasi
-                </div>
+                <span class="text-[10px] text-muted font-mono">Data Terverifikasi Tanpa Sintetis</span>
             </div>
         </div>
 
     </div>
 </div>
+@endsection
 
 @push('scripts')
 <script>
@@ -417,10 +450,11 @@
             // Chart State
             chartSymbol: '^JKSE',
             chartTitle: 'IHSG',
+            chartSourceLabel: 'GoAPI / Yahoo',
             timeframe: '1D',
             chartType: 'candlestick',
             chartLoading: false,
-            ohlc: { o: '-', h: '-', l: '-', c: '-', v: '' },
+            ohlc: { time: '', o: '-', h: '-', l: '-', c: '-', chg: '', isUp: true, v: '' },
             chartInstance: null,
             mainSeries: null,
             volumeSeries: null,
@@ -428,10 +462,11 @@
             // Market Movers State
             moverTab: 'gainers',
             boardFilter: '',
+            priceFilter: 'all',
+            volumeFilter: 'all',
             moverLimit: 10,
             movers: [],
             moversLoading: false,
-            hasSimulatedMovers: false,
 
             init() {
                 this.initChart();
@@ -444,13 +479,14 @@
                 });
 
                 if (this.isMarketOpen) {
+                    // Polling candle IHSG setiap 5 detik saat sesi bursa aktif
+                    setInterval(() => {
+                        this.refreshCurrentCandle();
+                    }, 5000);
+
                     setInterval(() => {
                         this.refreshQuotes();
                     }, 10000);
-
-                    setInterval(() => {
-                        this.refreshCurrentCandle();
-                    }, 15000);
 
                     setInterval(() => {
                         this.fetchMarketMovers();
@@ -509,7 +545,16 @@
                     this.watchlistStocks = symbols.map(sym => {
                         const cleanSym = sym.replace('.JK', '');
                         const q = stockMap[sym] || stockMap[cleanSym] || stockMap[sym + '.JK'] || {};
-                        const spark = sparkData[sym] || sparkData[cleanSym] || sparkData[sym + '.JK'] || { points: [], direction: 'up' };
+                        const spark = sparkData[sym] || sparkData[cleanSym] || sparkData[sym + '.JK'] || {};
+                        const prevClose = q.prev_close || spark.prev_close || (q.price ? q.price - (q.change || 0) : null);
+
+                        let pts = spark.svg_points;
+                        let base = spark.baseline_y;
+                        if (!pts) {
+                            const calculated = this.renderSparkline(spark.points || [], prevClose);
+                            pts = calculated.points;
+                            base = calculated.baselineY;
+                        }
 
                         return {
                             symbol: cleanSym,
@@ -519,7 +564,8 @@
                             change: q.change || q.change_price || 0,
                             change_percent: q.change_percent !== undefined ? q.change_percent : (q.pct || 0),
                             data_source: q.data_source || 'delayed',
-                            sparklinePoints: this.renderSparkline(spark.points || []),
+                            sparklinePoints: pts,
+                            sparklineBaselineY: base !== undefined ? base : 12,
                             flashClass: ''
                         };
                     });
@@ -565,20 +611,31 @@
                 }
             },
 
-            renderSparkline(points) {
+            renderSparkline(points, prevClose = null) {
                 if (!points || points.length === 0) {
-                    return '0,12 64,12';
+                    return { points: '0,12 64,12', baselineY: 12 };
                 }
                 const len = points.length;
-                const min = Math.min(...points);
-                const max = Math.max(...points);
+                let min = Math.min(...points);
+                let max = Math.max(...points);
+                if (prevClose !== null && prevClose > 0) {
+                    min = Math.min(min, prevClose);
+                    max = Math.max(max, prevClose);
+                }
                 const range = (max - min) === 0 ? 1 : (max - min);
 
-                return points.map((p, idx) => {
+                const svgPoints = points.map((p, idx) => {
                     const x = len > 1 ? (idx / (len - 1)) * 58 + 3 : 32;
                     const y = (max - min) === 0 ? 12 : 21 - ((p - min) / range) * 18;
                     return `${x.toFixed(1)},${y.toFixed(1)}`;
                 }).join(' ');
+
+                let baselineY = 12;
+                if (prevClose !== null && prevClose > 0 && max > min) {
+                    baselineY = Math.max(2, Math.min(22, 21 - ((prevClose - min) / range) * 18));
+                }
+
+                return { points: svgPoints, baselineY: Number(baselineY.toFixed(1)) };
             },
 
             async searchStocks() {
@@ -656,23 +713,24 @@
                     const vol = this.volumeSeries ? param.seriesData.get(this.volumeSeries) : null;
 
                     if (data) {
-                        if (this.chartType === 'candlestick') {
-                            this.ohlc = {
-                                o: this.formatNumber(data.open, 2),
-                                h: this.formatNumber(data.high, 2),
-                                l: this.formatNumber(data.low, 2),
-                                c: this.formatNumber(data.close, 2),
-                                v: vol ? this.formatVolume(vol.value) : ''
-                            };
-                        } else {
-                            this.ohlc = {
-                                o: '-',
-                                h: '-',
-                                l: '-',
-                                c: this.formatNumber(data.value, 2),
-                                v: vol ? this.formatVolume(vol.value) : ''
-                            };
-                        }
+                        const o = Number(data.open ?? data.value ?? 0);
+                        const h = Number(data.high ?? data.value ?? 0);
+                        const l = Number(data.low ?? data.value ?? 0);
+                        const c = Number(data.close ?? data.value ?? 0);
+                        const diff = c - o;
+                        const pct = o > 0 ? (diff / o) * 100 : 0;
+                        const isUp = c >= o;
+                        const sign = diff >= 0 ? '+' : '';
+
+                        this.ohlc = {
+                            o: this.formatNumber(o, 2),
+                            h: this.formatNumber(h, 2),
+                            l: this.formatNumber(l, 2),
+                            c: this.formatNumber(c, 2),
+                            chg: `${sign}${this.formatNumber(diff, 2)} (${sign}${pct.toFixed(2)}%)`,
+                            isUp: isUp,
+                            v: vol ? this.formatVolume(vol.value) : ''
+                        };
                     }
                 });
 
@@ -750,6 +808,16 @@
                     const data = await res.json();
                     const candles = data.data || data.candles || [];
 
+                    if (data.source_label) {
+                        this.chartSourceLabel = data.source_label;
+                    } else if (data.data_source === 'goapi') {
+                        this.chartSourceLabel = 'GoAPI Realtime';
+                    } else if (data.data_source === 'yahoo') {
+                        this.chartSourceLabel = 'Yahoo Finance';
+                    } else {
+                        this.chartSourceLabel = 'Database Pasar';
+                    }
+
                     if (candles.length > 0) {
                         this.createMainSeries();
                         const formattedCandles = [];
@@ -794,11 +862,19 @@
 
                         const last = candles[candles.length - 1];
                         if (last) {
+                            const o = Number(last.open);
+                            const c = Number(last.close);
+                            const diff = c - o;
+                            const pct = o > 0 ? (diff / o) * 100 : 0;
+                            const sign = diff >= 0 ? '+' : '';
+
                             this.ohlc = {
                                 o: this.formatNumber(last.open, 2),
                                 h: this.formatNumber(last.high, 2),
                                 l: this.formatNumber(last.low, 2),
                                 c: this.formatNumber(last.close, 2),
+                                chg: `${sign}${this.formatNumber(diff, 2)} (${sign}${pct.toFixed(2)}%)`,
+                                isUp: c >= o,
                                 v: this.formatVolume(last.volume)
                             };
                             this.ihsgCurrent.close = Number(last.close);
@@ -814,9 +890,9 @@
             async refreshCurrentCandle() {
                 if (!this.isMarketOpen || !this.mainSeries) return;
                 try {
-                    const res = await fetch(`/api/v1/candles?symbol=%5EJKSE&tf=${this.timeframe}`);
+                    const res = await fetch(`/api/v1/candles/IHSG?tf=5m`);
                     const data = await res.json();
-                    const candles = data.candles || [];
+                    const candles = data.data || data.candles || [];
                     if (candles.length > 0) {
                         const last = candles[candles.length - 1];
                         if (this.chartType === 'candlestick') {
@@ -833,6 +909,14 @@
                                 value: Number(last.close)
                             });
                         }
+                        if (this.volumeSeries && last.volume !== undefined) {
+                            this.volumeSeries.update({
+                                time: last.time,
+                                value: Number(last.volume),
+                                color: Number(last.close) >= Number(last.open) ? 'rgba(8, 153, 129, 0.4)' : 'rgba(242, 54, 69, 0.4)'
+                            });
+                        }
+                        this.ihsgCurrent.close = Number(last.close);
                     }
                 } catch (err) {}
             },
@@ -843,18 +927,52 @@
                 this.fetchMarketMovers();
             },
 
-            toggleMoverLimit() {
-                this.moverLimit = this.moverLimit === 10 ? 20 : 10;
+            cycleMoverLimit() {
+                const limits = [10, 20, 50];
+                const currentIndex = limits.indexOf(this.moverLimit);
+                this.moverLimit = limits[(currentIndex + 1) % limits.length];
                 this.fetchMarketMovers();
+            },
+
+            toggleMoverLimit() {
+                this.cycleMoverLimit();
             },
 
             async fetchMarketMovers() {
                 this.moversLoading = true;
                 try {
-                    const res = await fetch(`/api/v1/market-movers?type=${this.moverTab}&limit=${this.moverLimit}&board=${encodeURIComponent(this.boardFilter)}`);
+                    let minPrice = '';
+                    let maxPrice = '';
+                    if (this.priceFilter === 'under_200') {
+                        maxPrice = '200';
+                    } else if (this.priceFilter === '200_5000') {
+                        minPrice = '200';
+                        maxPrice = '5000';
+                    } else if (this.priceFilter === 'above_5000') {
+                        minPrice = '5000';
+                    }
+
+                    let minVolume = '';
+                    if (this.volumeFilter === '1m') {
+                        minVolume = '1000000';
+                    } else if (this.volumeFilter === '10m') {
+                        minVolume = '10000000';
+                    } else if (this.volumeFilter === '50m') {
+                        minVolume = '50000000';
+                    }
+
+                    const params = new URLSearchParams({
+                        type: this.moverTab,
+                        limit: this.moverLimit.toString()
+                    });
+                    if (this.boardFilter) params.append('board', this.boardFilter);
+                    if (minPrice) params.append('min_price', minPrice);
+                    if (maxPrice) params.append('max_price', maxPrice);
+                    if (minVolume) params.append('min_volume', minVolume);
+
+                    const res = await fetch(`/api/v1/market-movers?${params.toString()}`);
                     const data = await res.json();
                     this.movers = data.data || [];
-                    this.hasSimulatedMovers = this.movers.some(m => m.data_source === 'simulated');
                 } catch (err) {
                     console.error('Gagal memuat pergerakan pasar:', err);
                     this.movers = [];

@@ -6,14 +6,21 @@ use App\Models\Stock;
 
 class BandarmologiService
 {
+    public function __construct(
+        protected ?GoApiService $goApi = null
+    ) {
+        $this->goApi = $goApi ?? app(GoApiService::class);
+    }
+
     /**
-     * Analyze broker accumulation/distribution and foreign flow for Indonesian/Global Stocks
+     * Analyze broker accumulation/distribution and foreign flow for Indonesian/Global Stocks.
+     * Tidak menggunakan angka atau broker acak/simulasi.
      */
     public function analyzeFlow(Stock $stock, array $candles = []): array
     {
-        $flow = $stock->foreign_net_flow;
-        $price = $stock->current_price;
-        $volume = $stock->volume;
+        $flow = (float) ($stock->foreign_net_flow ?? 0);
+        $price = (float) ($stock->current_price ?? 0);
+        $volume = (float) ($stock->volume ?? 0);
 
         // Determine Bandarmologi status
         if ($flow > 50000000000) { // > 50 Milyar IDR
@@ -48,22 +55,52 @@ class BandarmologiService
             $desc = 'Aliran dana seimbang antara akumulasi dan distribusi.';
         }
 
-        // Top 3 Broker Simulation (e.g. YU, CC, ZP, RX, AK, BK)
+        // Ambil broker summary nyata dari GoAPI jika aktif
         $topBrokers = [
-            'buyers' => [
-                ['code' => 'AK', 'name' => 'UBS Sekuritas', 'lots' => rand(150000, 450000), 'avg_price' => round($price * (1 - (rand(1, 10) / 1000)), 0)],
-                ['code' => 'BK', 'name' => 'J.P. Morgan Sekuritas', 'lots' => rand(120000, 380000), 'avg_price' => round($price * (1 - (rand(1, 8) / 1000)), 0)],
-                ['code' => 'ZP', 'name' => 'Maybank Sekuritas', 'lots' => rand(90000, 250000), 'avg_price' => round($price, 0)],
-            ],
-            'sellers' => [
-                ['code' => 'PD', 'name' => 'Indo Premier (Ritel)', 'lots' => rand(100000, 280000), 'avg_price' => round($price * (1 + (rand(1, 8) / 1000)), 0)],
-                ['code' => 'XC', 'name' => 'Ajaib Sekuritas (Ritel)', 'lots' => rand(90000, 260000), 'avg_price' => round($price * (1 + (rand(2, 10) / 1000)), 0)],
-                ['code' => 'YP', 'name' => 'Mirae Asset (Ritel)', 'lots' => rand(80000, 220000), 'avg_price' => round($price, 0)],
-            ]
+            'available' => false,
+            'message' => 'Data broker summary memerlukan GoAPI aktif',
+            'buyers' => [],
+            'sellers' => [],
         ];
 
+        if ($this->goApi && $this->goApi->isAvailable()) {
+            $cleanSymbol = preg_replace('/\.JK$/i', '', strtoupper($stock->symbol));
+            $summaryRes = $this->goApi->getBrokerSummary($cleanSymbol);
+            if (! empty($summaryRes)) {
+                $buyers = [];
+                $sellers = [];
+
+                if (isset($summaryRes['top_buyers']) || isset($summaryRes['buyers'])) {
+                    $buyers = $summaryRes['top_buyers'] ?? $summaryRes['buyers'] ?? [];
+                    $sellers = $summaryRes['top_sellers'] ?? $summaryRes['sellers'] ?? [];
+                } elseif (is_array($summaryRes)) {
+                    foreach ($summaryRes as $row) {
+                        $side = strtoupper($row['side'] ?? '');
+                        $brokerItem = [
+                            'code' => $row['broker']['code'] ?? $row['code'] ?? '??',
+                            'name' => $row['broker']['name'] ?? $row['broker_name'] ?? $row['name'] ?? '',
+                            'lots' => (int) ($row['lot'] ?? $row['lots'] ?? 0),
+                            'value' => (float) ($row['value'] ?? 0),
+                        ];
+                        if ($side === 'BUY') {
+                            $buyers[] = $brokerItem;
+                        } elseif ($side === 'SELL') {
+                            $sellers[] = $brokerItem;
+                        }
+                    }
+                }
+
+                $topBrokers = [
+                    'available' => true,
+                    'message' => 'Live GoAPI Broker Summary',
+                    'buyers' => array_slice($buyers, 0, 3),
+                    'sellers' => array_slice($sellers, 0, 3),
+                ];
+            }
+        }
+
         // Format foreign net flow to human readable IDR
-        $flowFormatted = $this->formatCurrency($flow, $stock->currency);
+        $flowFormatted = $this->formatCurrency($flow, $stock->currency ?? 'IDR');
 
         return [
             'status' => $status,
@@ -85,20 +122,22 @@ class BandarmologiService
 
         if ($currency === 'IDR') {
             if ($abs >= 1000000000000) {
-                return $sign . 'Rp ' . round($abs / 1000000000000, 2) . ' T (Triliun)';
+                return $sign.'Rp '.round($abs / 1000000000000, 2).' T (Triliun)';
             } elseif ($abs >= 1000000000) {
-                return $sign . 'Rp ' . round($abs / 1000000000, 2) . ' M (Milyar)';
+                return $sign.'Rp '.round($abs / 1000000000, 2).' M (Milyar)';
             } elseif ($abs >= 1000000) {
-                return $sign . 'Rp ' . round($abs / 1000000, 2) . ' Jt';
+                return $sign.'Rp '.round($abs / 1000000, 2).' Jt';
             }
-            return $sign . 'Rp ' . number_format($abs, 0, ',', '.');
+
+            return $sign.'Rp '.number_format($abs, 0, ',', '.');
         } else {
             if ($abs >= 1000000000) {
-                return $sign . '$' . round($abs / 1000000000, 2) . ' B';
+                return $sign.'$'.round($abs / 1000000000, 2).' B';
             } elseif ($abs >= 1000000) {
-                return $sign . '$' . round($abs / 1000000, 2) . ' M';
+                return $sign.'$'.round($abs / 1000000, 2).' M';
             }
-            return $sign . '$' . number_format($abs, 2, '.', ',');
+
+            return $sign.'$'.number_format($abs, 2, '.', ',');
         }
     }
 }

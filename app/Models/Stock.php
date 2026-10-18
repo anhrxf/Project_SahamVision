@@ -39,20 +39,20 @@ class Stock extends Model
     ];
 
     protected $casts = [
-        'current_price'  => 'double',
+        'current_price' => 'double',
         'previous_close' => 'double',
-        'change_price'   => 'double',
+        'change_price' => 'double',
         'change_percent' => 'double',
-        'day_high'       => 'double',
-        'day_low'        => 'double',
-        'volume'         => 'integer',
+        'day_high' => 'double',
+        'day_low' => 'double',
+        'volume' => 'integer',
         'foreign_net_flow' => 'double',
-        'pe_ratio'       => 'double',
-        'pbv_ratio'      => 'double',
+        'pe_ratio' => 'double',
+        'pbv_ratio' => 'double',
         'accuracy_rating' => 'integer',
-        'is_active'      => 'boolean',
-        'listing_date'   => 'date',
-        'pip_size'       => 'double',
+        'is_active' => 'boolean',
+        'listing_date' => 'date',
+        'pip_size' => 'double',
     ];
 
     public function historicalPrices(): HasMany
@@ -83,9 +83,10 @@ class Stock extends Model
     public function getFormattedPriceAttribute(): string
     {
         if ($this->currency === 'IDR') {
-            return 'Rp ' . number_format($this->current_price, 0, ',', '.');
+            return 'Rp '.number_format($this->current_price, 0, ',', '.');
         }
-        return '$' . number_format($this->current_price, 2, '.', ',');
+
+        return '$'.number_format($this->current_price, 2, '.', ',');
     }
 
     public function getCleanSymbolAttribute(): string

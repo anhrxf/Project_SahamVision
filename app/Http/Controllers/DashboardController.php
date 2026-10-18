@@ -2,20 +2,17 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Stock;
 use App\Models\Signal;
-use App\Models\PaperTrade;
+use App\Models\Stock;
+use App\Services\MarketDataManager;
 use App\Services\StockDataService;
-use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
-    protected StockDataService $stockService;
-
-    public function __construct(StockDataService $stockService)
-    {
-        $this->stockService = $stockService;
-    }
+    public function __construct(
+        protected StockDataService $stockService,
+        protected MarketDataManager $marketDataManager
+    ) {}
 
     public function index()
     {
@@ -60,28 +57,55 @@ class DashboardController extends Controller
             ->get();
 
         // 7. Statistik pasar — tidak ada klaim akurasi palsu
-        $totalStocks     = Stock::where('is_active', true)->where('category', 'idx')->count();
+        $totalStocks = Stock::where('is_active', true)->where('category', 'idx')->count();
         $activeSignalsCount = Signal::where('status', 'ACTIVE')->count();
 
         // winRateStats dihapus — diganti label Simulasi di view
         $winRateStats = [
-            'label'       => 'Simulasi — bukan data nyata',
+            'label' => 'Simulasi — bukan data nyata',
             'is_simulated' => true,
         ];
 
-        // marketSentiment berdasarkan data breadth nyata dari config
-        $ihsg = config('market.ihsg');
+        // Market sentiment dihitung secara dinamis dari data breadth dan IHSG nyata via MarketDataManager
+        $breadthResult = $this->marketDataManager->getMarketBreadth();
+        $breadthData = $breadthResult['data'] ?? [];
+        $ihsgData = $breadthData['ihsg'] ?? [];
+        $breadthCounts = $breadthData['breadth'] ?? [];
+
+        $ihsgPct = (float) ($ihsgData['change_percent'] ?? (config('market.ihsg.pct') ?? 0));
+        $advances = (int) ($breadthCounts['advances'] ?? (config('market.ihsg.breadth_up') ?? 0));
+        $declines = (int) ($breadthCounts['declines'] ?? (config('market.ihsg.breadth_down') ?? 0));
+        $unchanged = (int) ($breadthCounts['unchanged'] ?? (config('market.ihsg.breadth_unchanged') ?? 0));
+
+        $totalActive = $advances + $declines + $unchanged;
+        $score = $totalActive > 0 ? (int) round(($advances / $totalActive) * 100) : 50;
+
+        if ($score >= 70) {
+            $status = 'SANGAT OPTIMIS (Greed)';
+            $color = 'green';
+        } elseif ($score >= 55) {
+            $status = 'OPTIMIS';
+            $color = 'emerald';
+        } elseif ($score >= 45) {
+            $status = 'NETRAL';
+            $color = 'yellow';
+        } elseif ($score >= 30) {
+            $status = 'HATI-HATI';
+            $color = 'orange';
+        } else {
+            $status = 'SANGAT TAKUT (Fear)';
+            $color = 'red';
+        }
+
+        $direction = $ihsgPct >= 0 ? 'naik' : 'turun';
+        $formattedPct = number_format(abs($ihsgPct), 2, ',', '.');
+        $dateStr = now('Asia/Jakarta')->translatedFormat('d M Y');
+
         $marketSentiment = [
-            'score'       => 18,  // indeks fear/greed tidak tersedia; tampilkan netral
-            'status'      => 'SANGAT TAKUT (Fear)',
-            'color'       => 'red',
-            'description' => sprintf(
-                'IHSG turun %s%% pada 16 Okt 2026. Breadth: %d naik / %d turun / %d stagnan. Asing Net Jual Rp 3,34 T.',
-                number_format(abs($ihsg['pct']), 2, ',', '.'),
-                $ihsg['breadth_up'],
-                $ihsg['breadth_down'],
-                $ihsg['breadth_unchanged']
-            ),
+            'score' => $score,
+            'status' => $status,
+            'color' => $color,
+            'description' => "IHSG {$direction} {$formattedPct}% per {$dateStr}. Breadth: {$advances} naik / {$declines} turun / {$unchanged} stagnan.",
         ];
 
         return view('dashboard', compact(

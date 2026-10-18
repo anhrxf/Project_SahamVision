@@ -36,15 +36,21 @@ return [
     ],
 
     'twelvedata' => [
-        'key'                => env('TWELVEDATA_API_KEY'),
-        'base_url'           => env('TWELVEDATA_BASE_URL', 'https://api.twelvedata.com'),
+        'key' => env('TWELVEDATA_API_KEY'),
+        'base_url' => env('TWELVEDATA_BASE_URL', 'https://api.twelvedata.com'),
         'credits_per_minute' => (int) env('TWELVEDATA_CREDITS_PER_MINUTE', 8),
     ],
 
     'bybit' => [
-        'key'      => env('BYBIT_API_KEY'),
-        'secret'   => env('BYBIT_API_SECRET'),
+        'key' => env('BYBIT_API_KEY'),
+        'secret' => env('BYBIT_API_SECRET'),
         'base_url' => env('BYBIT_BASE_URL', 'https://api.bybit.com'),
+    ],
+
+    'goapi' => [
+        'key' => env('GOAPI_KEY'),
+        'base_url' => env('GOAPI_BASE_URL', 'https://api.goapi.io/stock/idx'),
+        'timeout' => (int) env('GOAPI_TIMEOUT', 10),
     ],
 
 ];

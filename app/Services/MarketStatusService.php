@@ -2,20 +2,26 @@
 
 namespace App\Services;
 
+use ArrayAccess;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
-use ArrayAccess;
 use JsonSerializable;
 use Stringable;
 
-class MarketStatus implements Stringable, ArrayAccess, JsonSerializable
+class MarketStatus implements ArrayAccess, JsonSerializable, Stringable
 {
     public string $status;
+
     public ?string $session;
+
     public bool $isOpen;
+
     public string $message;
+
     public string $badge;
+
     public ?CarbonInterface $nextOpen;
+
     public ?string $nextOpenFormatted;
 
     public function __construct(
@@ -82,6 +88,7 @@ class MarketStatus implements Stringable, ArrayAccess, JsonSerializable
     }
 
     public function offsetSet(mixed $offset, mixed $value): void {}
+
     public function offsetUnset(mixed $offset): void {}
 }
 
@@ -109,6 +116,7 @@ class MarketStatusService
     {
         $dayName = self::$dayNames[$date->dayOfWeek] ?? '';
         $monthName = self::$monthNames[$date->month] ?? '';
+
         return "{$dayName} {$date->day} {$monthName} {$date->year}";
     }
 
@@ -151,9 +159,9 @@ class MarketStatusService
 
         if ($daySessions) {
             $s1Start = $daySessions['session_1']['start'] ?? '09:00';
-            $s1End   = $daySessions['session_1']['end']   ?? '12:00';
+            $s1End = $daySessions['session_1']['end'] ?? '12:00';
             $s2Start = $daySessions['session_2']['start'] ?? '13:30';
-            $s2End   = $daySessions['session_2']['end']   ?? '15:49';
+            $s2End = $daySessions['session_2']['end'] ?? '15:49';
 
             // Dalam Sesi I
             if ($timeStr >= $s1Start && $timeStr <= $s1End) {
@@ -226,6 +234,7 @@ class MarketStatusService
             if (in_array($candidate->format('Y-m-d'), $holidays, true)) {
                 continue;
             }
+
             return $candidate;
         }
 

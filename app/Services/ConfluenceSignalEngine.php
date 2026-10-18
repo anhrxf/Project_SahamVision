@@ -22,24 +22,30 @@ class ConfluenceSignalEngine
             $candles = $stock->historicalPrices()->orderBy('date', 'asc')->get()->map(function ($p) {
                 return [
                     'date' => $p->date->format('Y-m-d'),
-                    'open' => (float)$p->open,
-                    'high' => (float)$p->high,
-                    'low' => (float)$p->low,
-                    'close' => (float)$p->close,
-                    'volume' => (int)$p->volume,
+                    'open' => (float) $p->open,
+                    'high' => (float) $p->high,
+                    'low' => (float) $p->low,
+                    'close' => (float) $p->close,
+                    'volume' => (int) $p->volume,
                 ];
             })->toArray();
         }
 
-        if (count($candles) < 30) {
-            return $this->fallbackSignal($stock);
+        $barCount = count($candles);
+        if ($barCount < 30) {
+            $fallback = $this->fallbackSignal($stock);
+            $fallback['bar_count'] = $barCount;
+            $fallback['bar_count_sufficient'] = false;
+            $fallback['insufficient_reason'] = "Data historis terbatas ({$barCount} bar). Minimal 30 bar diperlukan untuk konfluensi penuh.";
+
+            return $fallback;
         }
 
         $closes = array_column($candles, 'close');
         $highs = array_column($candles, 'high');
         $lows = array_column($candles, 'low');
         $volumes = array_column($candles, 'volume');
-        $currentPrice = (float)end($closes);
+        $currentPrice = (float) end($closes);
 
         // 1. Moving Averages
         $ema20 = $this->ta->calculateEMA($closes, 20);
@@ -93,7 +99,7 @@ class ConfluenceSignalEngine
                 'category' => 'Trend',
                 'impact' => 'BULLISH',
                 'badge' => '+15 Pts',
-                'detail' => 'Tren mayoritas institusional berada dalam fase uptrend yang sehat.'
+                'detail' => 'Tren mayoritas institusional berada dalam fase uptrend yang sehat.',
             ];
         } elseif ($currentPrice < $currEma200 && $currEma50 < $currEma200) {
             $bearishPoints += 15;
@@ -102,7 +108,7 @@ class ConfluenceSignalEngine
                 'category' => 'Trend',
                 'impact' => 'BEARISH',
                 'badge' => '+15 Pts',
-                'detail' => 'Tekanan jual jangka panjang mendominasi di bawah EMA 200.'
+                'detail' => 'Tekanan jual jangka panjang mendominasi di bawah EMA 200.',
             ];
         }
 
@@ -113,7 +119,7 @@ class ConfluenceSignalEngine
                 'category' => 'Trend',
                 'impact' => 'BULLISH',
                 'badge' => '+10 Pts',
-                'detail' => 'Momentum akselerasi jangka pendek sangat agresif.'
+                'detail' => 'Momentum akselerasi jangka pendek sangat agresif.',
             ];
         } elseif ($currentPrice < $currEma20 && $currEma20 < $currEma50) {
             $bearishPoints += 10;
@@ -122,7 +128,7 @@ class ConfluenceSignalEngine
                 'category' => 'Trend',
                 'impact' => 'BEARISH',
                 'badge' => '+10 Pts',
-                'detail' => 'Momentum harga melemah di bawah EMA pendek.'
+                'detail' => 'Momentum harga melemah di bawah EMA pendek.',
             ];
         }
 
@@ -134,7 +140,7 @@ class ConfluenceSignalEngine
                 'category' => 'Momentum',
                 'impact' => 'BULLISH',
                 'badge' => '+10 Pts',
-                'detail' => 'RSI memiliki ruang kenaikan luas sebelum overbought dan MACD histogram bertumbuh.'
+                'detail' => 'RSI memiliki ruang kenaikan luas sebelum overbought dan MACD histogram bertumbuh.',
             ];
         } elseif ($currRsi <= 35) {
             $bullishPoints += 12;
@@ -143,7 +149,7 @@ class ConfluenceSignalEngine
                 'category' => 'Momentum',
                 'impact' => 'BULLISH',
                 'badge' => '+12 Pts',
-                'detail' => 'Tekanan jual sudah jenuh (oversold), probabilitas rebound tajam sangat tinggi.'
+                'detail' => 'Tekanan jual sudah jenuh (oversold), probabilitas rebound tajam sangat tinggi.',
             ];
         } elseif ($currRsi >= 75) {
             $bearishPoints += 12;
@@ -152,7 +158,7 @@ class ConfluenceSignalEngine
                 'category' => 'Momentum',
                 'impact' => 'BEARISH',
                 'badge' => '+12 Pts',
-                'detail' => 'Harga berada di area jenuh beli, risiko pullback atau profit taking tinggi.'
+                'detail' => 'Harga berada di area jenuh beli, risiko pullback atau profit taking tinggi.',
             ];
         }
 
@@ -163,7 +169,7 @@ class ConfluenceSignalEngine
                 'category' => 'Momentum',
                 'impact' => 'BULLISH',
                 'badge' => '+8 Pts',
-                'detail' => 'MACD Line memotong Signal Line ke atas (konfirmasi pembalikan arah).'
+                'detail' => 'MACD Line memotong Signal Line ke atas (konfirmasi pembalikan arah).',
             ];
         } elseif ($macd['is_bearish_cross']) {
             $bearishPoints += 8;
@@ -172,7 +178,7 @@ class ConfluenceSignalEngine
                 'category' => 'Momentum',
                 'impact' => 'BEARISH',
                 'badge' => '+8 Pts',
-                'detail' => 'MACD Line memotong ke bawah, sinyal distribusi momentum.'
+                'detail' => 'MACD Line memotong ke bawah, sinyal distribusi momentum.',
             ];
         }
 
@@ -183,7 +189,7 @@ class ConfluenceSignalEngine
                 'category' => 'Momentum',
                 'impact' => 'BULLISH',
                 'badge' => '+5 Pts',
-                'detail' => 'Siklus oscilator mengkonfirmasi titik waktu entry optimal.'
+                'detail' => 'Siklus oscilator mengkonfirmasi titik waktu entry optimal.',
             ];
         }
 
@@ -196,7 +202,7 @@ class ConfluenceSignalEngine
                     'category' => 'Volume & Big Money',
                     'impact' => 'BULLISH',
                     'badge' => '+12 Pts',
-                    'detail' => 'Lonjakan volume signifikan mengindikasikan akumulasi institusi / smart money.'
+                    'detail' => 'Lonjakan volume signifikan mengindikasikan akumulasi institusi / smart money.',
                 ];
             } else {
                 $bearishPoints += 12;
@@ -205,7 +211,7 @@ class ConfluenceSignalEngine
                     'category' => 'Volume & Big Money',
                     'impact' => 'BEARISH',
                     'badge' => '+12 Pts',
-                    'detail' => 'Tekanan jual volume tinggi dari pemain besar.'
+                    'detail' => 'Tekanan jual volume tinggi dari pemain besar.',
                 ];
             }
         }
@@ -217,7 +223,7 @@ class ConfluenceSignalEngine
                 'category' => 'Bandarmologi',
                 'impact' => 'BULLISH',
                 'badge' => '+10 Pts',
-                'detail' => 'Aliran dana asing / big money mencatatkan Net Buy bersih yang stabil.'
+                'detail' => 'Aliran dana asing / big money mencatatkan Net Buy bersih yang stabil.',
             ];
         } elseif ($foreignFlow < 0) {
             $bearishPoints += 10;
@@ -226,7 +232,7 @@ class ConfluenceSignalEngine
                 'category' => 'Bandarmologi',
                 'impact' => 'BEARISH',
                 'badge' => '+10 Pts',
-                'detail' => 'Investor asing / big money sedang melakukan distribusi keluar secara bertahap.'
+                'detail' => 'Investor asing / big money sedang melakukan distribusi keluar secara bertahap.',
             ];
         }
 
@@ -237,7 +243,7 @@ class ConfluenceSignalEngine
                 'category' => 'Volatility',
                 'impact' => 'NEUTRAL',
                 'badge' => 'Squeeze',
-                'detail' => 'Volatilitas menyempit ke rekor terendah, bersiap untuk lonjakan tren eksplosif!'
+                'detail' => 'Volatilitas menyempit ke rekor terendah, bersiap untuk lonjakan tren eksplosif!',
             ];
         }
 
@@ -248,7 +254,7 @@ class ConfluenceSignalEngine
                 'category' => 'Volatility',
                 'impact' => 'BULLISH',
                 'badge' => '+10 Pts',
-                'detail' => 'Harga menyentuh batas bawah standar deviasi 2 dan memantul ke atas.'
+                'detail' => 'Harga menyentuh batas bawah standar deviasi 2 dan memantul ke atas.',
             ];
         } elseif ($bb['is_touching_upper']) {
             $bearishPoints += 10;
@@ -257,7 +263,7 @@ class ConfluenceSignalEngine
                 'category' => 'Volatility',
                 'impact' => 'BEARISH',
                 'badge' => '+10 Pts',
-                'detail' => 'Harga menguji batas atas pita Bollinger, potensi tertahan resistance.'
+                'detail' => 'Harga menguji batas atas pita Bollinger, potensi tertahan resistance.',
             ];
         }
 
@@ -269,8 +275,8 @@ class ConfluenceSignalEngine
                     'name' => $pattern['name'],
                     'category' => 'Price Action',
                     'impact' => 'BULLISH',
-                    'badge' => '+' . min(10, $pattern['weight']) . ' Pts',
-                    'detail' => $pattern['description']
+                    'badge' => '+'.min(10, $pattern['weight']).' Pts',
+                    'detail' => $pattern['description'],
                 ];
             } else {
                 $bearishPoints += min(10, $pattern['weight']);
@@ -278,8 +284,8 @@ class ConfluenceSignalEngine
                     'name' => $pattern['name'],
                     'category' => 'Price Action',
                     'impact' => 'BEARISH',
-                    'badge' => '+' . min(10, $pattern['weight']) . ' Pts',
-                    'detail' => $pattern['description']
+                    'badge' => '+'.min(10, $pattern['weight']).' Pts',
+                    'detail' => $pattern['description'],
                 ];
             }
         }
@@ -292,7 +298,7 @@ class ConfluenceSignalEngine
                     'category' => 'Confluence Divergence',
                     'impact' => 'STRONG_BULLISH',
                     'badge' => '+15 Pts',
-                    'detail' => $div['description']
+                    'detail' => $div['description'],
                 ];
             } elseif ($div['sentiment'] === 'STRONG_BEARISH') {
                 $bearishPoints += 15;
@@ -301,14 +307,14 @@ class ConfluenceSignalEngine
                     'category' => 'Confluence Divergence',
                     'impact' => 'STRONG_BEARISH',
                     'badge' => '+15 Pts',
-                    'detail' => $div['description']
+                    'detail' => $div['description'],
                 ];
             }
         }
 
         $isBullish = $bullishPoints >= $bearishPoints;
         $netScore = $isBullish ? $bullishPoints : $bearishPoints;
-        $confidence = min(96, max(52, 50 + (int)($netScore * 0.55)));
+        $confidence = min(96, max(52, 50 + (int) ($netScore * 0.55)));
 
         $indicators = [
             'rsi' => $currRsi,
@@ -330,7 +336,7 @@ class ConfluenceSignalEngine
             'relative_volume' => $relativeVol,
         ];
 
-        return $this->generateFinalSignal($stock, $currentPrice, $currAtr, $isBullish, $confidence, $factors, $indicators);
+        return $this->generateFinalSignal($stock, $currentPrice, $currAtr, $isBullish, $confidence, $factors, $indicators, $barCount);
     }
 
     // -------------------------------------------------------------
@@ -338,10 +344,19 @@ class ConfluenceSignalEngine
     // -------------------------------------------------------------
     public static function beiFraction(float|int $price): int
     {
-        if ($price < 200)  return 1;
-        if ($price < 500)  return 2;
-        if ($price < 2000) return 5;
-        if ($price < 5000) return 10;
+        if ($price < 200) {
+            return 1;
+        }
+        if ($price < 500) {
+            return 2;
+        }
+        if ($price < 2000) {
+            return 5;
+        }
+        if ($price < 5000) {
+            return 10;
+        }
+
         return 25;
     }
 
@@ -356,6 +371,7 @@ class ConfluenceSignalEngine
         } else {
             $rounded = (int) round($p / $frac) * $frac;
         }
+
         return max(50, $rounded);
     }
 
@@ -372,13 +388,14 @@ class ConfluenceSignalEngine
                 $p = max(50, $p - $stepFrac);
             }
         }
+
         return $p;
     }
 
     // -------------------------------------------------------------
     // FINAL SIGNAL DETERMINATION & PRECISION CALCULATION
     // -------------------------------------------------------------
-    protected function generateFinalSignal(Stock $stock, float $currentPrice, float $currAtr, bool $isBullish, int $confidence, array $factors, array $indicators): array
+    protected function generateFinalSignal(Stock $stock, float $currentPrice, float $currAtr, bool $isBullish, int $confidence, array $factors, array $indicators, int $barCount = 0): array
     {
         $category = $stock->category ?? 'idx';
         $isLongOnly = config("trading.categories.{$category}", 'long_only') === 'long_only';
@@ -395,7 +412,7 @@ class ConfluenceSignalEngine
                 $takeProfit3 = null;
                 $rrr = null;
 
-                $notes = "Struktur harga bearish / distribusi (Skor Konfluensi: {$confidence}/100). HINDARI pembelian baru. Bagi yang telah memegang saham, pertimbangkan referensi cut loss di Rp " . number_format($stopLoss, 0, ',', '.') . ". Bukan rekomendasi investasi.";
+                $notes = "Struktur harga bearish / distribusi (Skor Konfluensi: {$confidence}/100). HINDARI pembelian baru. Bagi yang telah memegang saham, pertimbangkan referensi cut loss di Rp ".number_format($stopLoss, 0, ',', '.').'. Bukan rekomendasi investasi.';
             } else {
                 if ($confidence >= 82) {
                     $signalType = 'STRONG BUY';
@@ -449,9 +466,9 @@ class ConfluenceSignalEngine
 
                     $rrr = round(($takeProfit2 - $entryPrice) / max(1, $risk), 2);
 
-                    $notes = match($signalType) {
+                    $notes = match ($signalType) {
                         'STRONG BUY' => "Konfluensi multi-faktor terverifikasi kuat (Skor Konfluensi: {$confidence}/100). Setup BELI KUAT terkonfirmasi dengan target bertahap TP1-TP3. Bukan rekomendasi investasi.",
-                        default      => "Struktur harga bullish terkonfirmasi (Skor Konfluensi: {$confidence}/100). Setup BELI terkonfirmasi dengan manajemen risiko R:R 1:{$rrr}. Bukan rekomendasi investasi.",
+                        default => "Struktur harga bullish terkonfirmasi (Skor Konfluensi: {$confidence}/100). Setup BELI terkonfirmasi dengan manajemen risiko R:R 1:{$rrr}. Bukan rekomendasi investasi.",
                     };
                 }
             }
@@ -514,6 +531,9 @@ class ConfluenceSignalEngine
             'confluence_factors' => $factors,
             'notes' => $notes,
             'indicators' => $indicators,
+            'bar_count' => $barCount,
+            'bar_count_sufficient' => true,
+            'insufficient_reason' => null,
         ];
     }
 
@@ -548,8 +568,8 @@ class ConfluenceSignalEngine
                         'category' => 'Confluence',
                         'impact' => 'BULLISH',
                         'badge' => '+10 Pts',
-                        'detail' => 'Kondisi pasar mengindikasikan potensi akumulasi terukur.'
-                    ]
+                        'detail' => 'Kondisi pasar mengindikasikan potensi akumulasi terukur.',
+                    ],
                 ],
                 'notes' => 'Setup beli terukur berbasis fraksi BEI (Skor Konfluensi: 75/100). Bukan rekomendasi investasi.',
                 'indicators' => [],

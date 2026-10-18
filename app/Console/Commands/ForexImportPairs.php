@@ -9,6 +9,7 @@ use Illuminate\Console\Command;
 class ForexImportPairs extends Command
 {
     protected $signature = 'forex:import-pairs {--refresh : Paksa refresh cache data dari Twelve Data}';
+
     protected $description = 'Import master pasangan forex dan komoditas logam dari Twelve Data API';
 
     public function handle(TwelveDataService $twelveData): int
@@ -21,16 +22,17 @@ class ForexImportPairs extends Command
 
         if (empty($pairs) && empty($commodities)) {
             $this->error('Tidak ada data yang diterima dari Twelve Data API.');
+
             return 1;
         }
 
         $imported = 0;
         $groupCounts = [
-            'Major'        => 0,
-            'Minor'        => 0,
-            'Exotic'       => 0,
+            'Major' => 0,
+            'Minor' => 0,
+            'Exotic' => 0,
             'Exotic-Cross' => 0,
-            'Metals'       => 0,
+            'Metals' => 0,
         ];
 
         // 1. Process Forex Pairs
@@ -47,11 +49,11 @@ class ForexImportPairs extends Command
 
             $rawGroup = trim($item['currency_group'] ?? '');
             $group = match (strtolower($rawGroup)) {
-                'major'        => 'Major',
-                'minor'        => 'Minor',
-                'exotic'       => 'Exotic',
+                'major' => 'Major',
+                'minor' => 'Minor',
+                'exotic' => 'Exotic',
                 'exotic-cross', 'exotic cross' => 'Exotic-Cross',
-                default        => (!empty($rawGroup) ? ucfirst($rawGroup) : 'Minor'),
+                default => (! empty($rawGroup) ? ucfirst($rawGroup) : 'Minor'),
             };
 
             if (! isset($groupCounts[$group])) {
@@ -68,14 +70,14 @@ class ForexImportPairs extends Command
             Stock::updateOrCreate(
                 ['symbol' => $symbol],
                 [
-                    'name'            => $name,
-                    'category'        => 'forex',
-                    'sector'          => 'Forex',
+                    'name' => $name,
+                    'category' => 'forex',
+                    'sector' => 'Forex',
                     'provider_symbol' => $providerSymbol,
-                    'currency_group'  => $group,
-                    'pip_size'        => $pipSize,
-                    'data_source'     => 'delayed',
-                    'is_active'       => true,
+                    'currency_group' => $group,
+                    'pip_size' => $pipSize,
+                    'data_source' => 'delayed',
+                    'is_active' => true,
                 ]
             );
 
@@ -102,14 +104,14 @@ class ForexImportPairs extends Command
             Stock::updateOrCreate(
                 ['symbol' => $symbol],
                 [
-                    'name'            => $name,
-                    'category'        => 'commodity',
-                    'sector'          => 'Metals',
+                    'name' => $name,
+                    'category' => 'commodity',
+                    'sector' => 'Metals',
                     'provider_symbol' => $providerSymbol,
-                    'currency_group'  => $group,
-                    'pip_size'        => $pipSize,
-                    'data_source'     => 'delayed',
-                    'is_active'       => true,
+                    'currency_group' => $group,
+                    'pip_size' => $pipSize,
+                    'data_source' => 'delayed',
+                    'is_active' => true,
                 ]
             );
 

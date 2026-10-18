@@ -1,15 +1,16 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\StockAnalysisController;
-use App\Http\Controllers\SignalController;
-use App\Http\Controllers\ScreenerController;
-use App\Http\Controllers\PaperTradingController;
-use App\Http\Controllers\BacktestController;
-use App\Http\Controllers\ForexController;
-use App\Http\Controllers\Api\StockApiController;
 use App\Http\Controllers\Api\LiveMarketController;
+use App\Http\Controllers\Api\StockApiController;
+use App\Http\Controllers\BacktestController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ForexController;
+use App\Http\Controllers\PaperTradingController;
+use App\Http\Controllers\PortfolioController;
+use App\Http\Controllers\ScreenerController;
+use App\Http\Controllers\SignalController;
+use App\Http\Controllers\StockAnalysisController;
+use Illuminate\Support\Facades\Route;
 
 // Web UI Routes
 Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
@@ -18,6 +19,9 @@ Route::get('/forex', [ForexController::class, 'index'])->name('forex.index');
 Route::get('/forex/{slug}', [ForexController::class, 'show'])->name('forex.show')->where('slug', '.*');
 Route::get('/signals', [SignalController::class, 'index'])->name('signals.index');
 Route::get('/screener', [ScreenerController::class, 'index'])->name('screener.index');
+
+// Portfolio Terminal & Analytics (UI 7)
+Route::get('/portfolio', [PortfolioController::class, 'index'])->name('portfolio.index');
 
 // Paper Trading Terminal
 Route::get('/paper-trading', [PaperTradingController::class, 'index'])->name('paper-trading.index');

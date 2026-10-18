@@ -2,13 +2,13 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
-use App\Models\Stock;
-use App\Models\Signal;
-use App\Models\PaperTrade;
 use App\Models\BacktestResult;
-use App\Services\StockDataService;
+use App\Models\PaperTrade;
+use App\Models\Signal;
+use App\Models\Stock;
 use App\Services\BacktestEngine;
+use App\Services\StockDataService;
+use Illuminate\Database\Seeder;
 
 class StockDataSeeder extends Seeder
 {

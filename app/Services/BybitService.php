@@ -2,8 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Stock;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -17,14 +15,16 @@ use Illuminate\Support\Facades\Log;
 class BybitService
 {
     private string $apiKey;
+
     private string $apiSecret;
+
     private string $baseUrl;
 
     public function __construct()
     {
-        $this->apiKey    = config('services.bybit.key', '');
+        $this->apiKey = config('services.bybit.key', '');
         $this->apiSecret = config('services.bybit.secret', '');
-        $this->baseUrl   = rtrim(config('services.bybit.base_url', 'https://api.bybit.com'), '/');
+        $this->baseUrl = rtrim(config('services.bybit.base_url', 'https://api.bybit.com'), '/');
     }
 
     /**
@@ -55,7 +55,7 @@ class BybitService
         // Coba beberapa variasi simbol yang didukung Bybit (misal EURUSD, EURUSDT, XAUUSD, XAUUSDT)
         $candidates = array_unique([
             $symbolClean,
-            $symbolClean . 'T', // e.g. XAUUSDT jika XAUUSD
+            $symbolClean.'T', // e.g. XAUUSDT jika XAUUSD
             str_replace('USD', 'USDT', $symbolClean),
         ]);
 
@@ -64,8 +64,8 @@ class BybitService
                 try {
                     $timestamp = (string) (int) (microtime(true) * 1000);
                     $headers = [
-                        'X-BAPI-API-KEY'     => $this->apiKey,
-                        'X-BAPI-TIMESTAMP'   => $timestamp,
+                        'X-BAPI-API-KEY' => $this->apiKey,
+                        'X-BAPI-TIMESTAMP' => $timestamp,
                         'X-BAPI-RECV-WINDOW' => '5000',
                     ];
 
@@ -73,7 +73,7 @@ class BybitService
                         ->timeout(4)
                         ->get("{$this->baseUrl}/v5/market/tickers", [
                             'category' => $category,
-                            'symbol'   => $cand,
+                            'symbol' => $cand,
                         ]);
 
                     if (! $resp->successful()) {
@@ -93,11 +93,12 @@ class BybitService
                     $parsed = $this->parseTicker($symbolClean, $list[0]);
                     if ($parsed) {
                         Cache::put($cacheKey, $parsed, 60);
+
                         return $parsed;
                     }
                 } catch (\Throwable $e) {
                     // Fallback tenang tanpa memaparkan kunci rahasia
-                    Log::debug("Bybit quote error [{$cand}]: " . $e->getMessage());
+                    Log::debug("Bybit quote error [{$cand}]: ".$e->getMessage());
                 }
             }
         }
@@ -114,10 +115,10 @@ class BybitService
         $cacheKey = "bybit_candles_{$symbolClean}_{$interval}";
 
         $bybitInterval = match (strtoupper($interval)) {
-            '1W', 'W'  => 'W',
-            '1M', 'M'  => 'M',
+            '1W', 'W' => 'W',
+            '1M', 'M' => 'M',
             '60', '1H' => '60',
-            default    => 'D',
+            default => 'D',
         };
 
         return Cache::remember($cacheKey, 21600, function () use ($symbolClean, $bybitInterval) {
@@ -135,33 +136,39 @@ class BybitService
                     try {
                         $resp = Http::timeout(5)->get("{$this->baseUrl}/v5/market/kline", [
                             'category' => $category,
-                            'symbol'   => $cand,
+                            'symbol' => $cand,
                             'interval' => $bybitInterval,
-                            'limit'    => 200,
+                            'limit' => 200,
                         ]);
 
-                        if (! $resp->successful()) continue;
+                        if (! $resp->successful()) {
+                            continue;
+                        }
                         $data = $resp->json();
-                        if (($data['retCode'] ?? -1) !== 0) continue;
+                        if (($data['retCode'] ?? -1) !== 0) {
+                            continue;
+                        }
 
                         $rawList = $data['result']['list'] ?? [];
-                        if (empty($rawList)) continue;
+                        if (empty($rawList)) {
+                            continue;
+                        }
 
                         // Bybit mengembalikan kline dari terbaru ke terlama; urutkan asc
                         $sorted = array_reverse($rawList);
 
                         return array_map(function ($k) {
                             return [
-                                'time'   => (int) ($k[0] / 1000), // Unix timestamp detik
-                                'open'   => (float) $k[1],
-                                'high'   => (float) $k[2],
-                                'low'    => (float) $k[3],
-                                'close'  => (float) $k[4],
+                                'time' => (int) ($k[0] / 1000), // Unix timestamp detik
+                                'open' => (float) $k[1],
+                                'high' => (float) $k[2],
+                                'low' => (float) $k[3],
+                                'close' => (float) $k[4],
                                 'volume' => (float) ($k[5] ?? 0),
                             ];
                         }, $sorted);
                     } catch (\Throwable $e) {
-                        Log::debug("Bybit kline error [{$cand}]: " . $e->getMessage());
+                        Log::debug("Bybit kline error [{$cand}]: ".$e->getMessage());
                     }
                 }
             }
@@ -186,7 +193,7 @@ class BybitService
         $pipSize = ($isJpy || $isMetal) ? 0.01 : 0.0001;
 
         $providerSymbol = strlen($symbolClean) === 6
-            ? substr($symbolClean, 0, 3) . '/' . substr($symbolClean, 3)
+            ? substr($symbolClean, 0, 3).'/'.substr($symbolClean, 3)
             : $symbolClean;
 
         $prevPrice = isset($item['prevPrice24h']) && is_numeric($item['prevPrice24h']) ? (float) $item['prevPrice24h'] : $lastPrice;
@@ -212,26 +219,26 @@ class BybitService
         $low = isset($item['lowPrice24h']) && is_numeric($item['lowPrice24h']) ? (float) $item['lowPrice24h'] : $lastPrice;
 
         return [
-            'symbol'          => $symbolClean,
+            'symbol' => $symbolClean,
             'provider_symbol' => $providerSymbol,
-            'price'           => $lastPrice,
-            'change'          => $change,
-            'pct'             => $pct,
-            'change_pips'     => $changePips,
-            'open'            => $prevPrice,
-            'high'            => $high,
-            'low'             => $low,
-            'prev_close'      => $prevPrice,
-            'bid'             => $bid,
-            'ask'             => $ask,
-            'spread'          => $spread,
-            'decimals'        => $decimals,
-            'pip_size'        => $pipSize,
-            'data_source'     => 'delayed',
-            'badge_label'     => 'Tertunda ~15 mnt',
-            'updated_at'      => now()->toDateTimeString(),
-            'is_market_open'  => ! now()->isWeekend(),
-            'is_simulated'    => false,
+            'price' => $lastPrice,
+            'change' => $change,
+            'pct' => $pct,
+            'change_pips' => $changePips,
+            'open' => $prevPrice,
+            'high' => $high,
+            'low' => $low,
+            'prev_close' => $prevPrice,
+            'bid' => $bid,
+            'ask' => $ask,
+            'spread' => $spread,
+            'decimals' => $decimals,
+            'pip_size' => $pipSize,
+            'data_source' => 'delayed',
+            'badge_label' => 'Tertunda ~15 mnt',
+            'updated_at' => now()->toDateTimeString(),
+            'is_market_open' => ! now()->isWeekend(),
+            'is_simulated' => false,
         ];
     }
 }

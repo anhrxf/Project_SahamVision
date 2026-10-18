@@ -48,7 +48,7 @@ class Signal extends Model
 
     public function getSignalBadgeClassAttribute(): string
     {
-        return match($this->signal_type) {
+        return match ($this->signal_type) {
             'STRONG BUY' => 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30',
             'BUY' => 'bg-green-500/20 text-green-400 border border-green-500/30',
             'STRONG SELL' => 'bg-rose-500/20 text-rose-400 border border-rose-500/30',

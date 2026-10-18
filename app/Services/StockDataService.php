@@ -2,9 +2,9 @@
 
 namespace App\Services;
 
-use App\Models\Stock;
 use App\Models\HistoricalPrice;
 use App\Models\Signal;
+use App\Models\Stock;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -137,17 +137,19 @@ class StockDataService
     {
         try {
             $formattedSymbol = $symbol;
-            if (!str_contains($symbol, '.') && !str_contains($symbol, '-')) {
+            if (! str_contains($symbol, '.') && ! str_contains($symbol, '-')) {
                 // Check if it's IDX
-                $stock = Stock::where('symbol', $symbol . '.JK')->first();
-                if ($stock) $formattedSymbol = $symbol . '.JK';
+                $stock = Stock::where('symbol', $symbol.'.JK')->first();
+                if ($stock) {
+                    $formattedSymbol = $symbol.'.JK';
+                }
             }
 
             $response = Http::withHeaders([
-                'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+                'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
             ])->timeout(3)->get("https://query1.finance.yahoo.com/v8/finance/chart/{$formattedSymbol}", [
                 'interval' => '1d',
-                'range' => '5d'
+                'range' => '5d',
             ]);
 
             if ($response->successful()) {
@@ -160,20 +162,21 @@ class StockDataService
                     if ($currentPrice) {
                         $chgPrice = round($currentPrice - $prevClose, 2);
                         $chgPct = $prevClose > 0 ? round(($chgPrice / $prevClose) * 100, 2) : 0;
+
                         return [
-                            'price' => (float)$currentPrice,
-                            'prev_close' => (float)$prevClose,
+                            'price' => (float) $currentPrice,
+                            'prev_close' => (float) $prevClose,
                             'change_price' => $chgPrice,
                             'change_percent' => $chgPct,
-                            'day_high' => (float)($meta['regularMarketDayHigh'] ?? $currentPrice),
-                            'day_low' => (float)($meta['regularMarketDayLow'] ?? $currentPrice),
-                            'volume' => (int)($meta['regularMarketVolume'] ?? 0),
+                            'day_high' => (float) ($meta['regularMarketDayHigh'] ?? $currentPrice),
+                            'day_low' => (float) ($meta['regularMarketDayLow'] ?? $currentPrice),
+                            'volume' => (int) ($meta['regularMarketVolume'] ?? 0),
                         ];
                     }
                 }
             }
         } catch (\Throwable $e) {
-            Log::info("Live quote fetch skipped for {$symbol}: " . $e->getMessage());
+            Log::info("Live quote fetch skipped for {$symbol}: ".$e->getMessage());
         }
 
         return null;
@@ -214,7 +217,7 @@ class StockDataService
             }
 
             $baseVol = ($stock->currency === 'IDR') ? rand(8000000, 45000000) : rand(1200000, 15000000);
-            $volume = (int)($baseVol * (1 + (rand(0, 50) / 100)));
+            $volume = (int) ($baseVol * (1 + (rand(0, 50) / 100)));
 
             $candles[] = [
                 'stock_id' => $stock->id,
@@ -284,43 +287,12 @@ class StockDataService
     }
 
     /**
-     * Running Trade feed — waktu penutupan 16 Okt 2026 pukul 15:59
-     * Deterministik: seed dari tanggal agar konsisten
+     * Running Trade feed — tidak ada feed live tick dummy/simulasi.
+     * Mengembalikan array kosong jika tidak ada feed realtime bursa.
      */
     public function getRunningTrades(): array
     {
-        $stocks = Stock::where('is_active', true)
-            ->where('category', 'idx')
-            ->orderBy('accuracy_rating', 'desc')
-            ->take(20)
-            ->get();
-
-        if ($stocks->isEmpty()) return [];
-
-        mt_srand(crc32('running_trades_2026-10-16'));
-
-        $trades  = [];
-        $actions = ['BUY', 'BUY', 'SELL', 'BUY', 'SELL'];
-        $base    = Carbon::create(2026, 10, 16, 15, 59, 0, 'Asia/Jakarta');
-
-        for ($i = 0; $i < 25; $i++) {
-            $stock  = $stocks->get(mt_rand(0, $stocks->count() - 1));
-            $action = $actions[mt_rand(0, count($actions) - 1)];
-            $time   = $base->copy()->subSeconds($i * mt_rand(2, 8))->format('H:i:s');
-            $lot    = mt_rand(10, 800);
-
-            $trades[] = [
-                'time'           => $time,
-                'symbol'         => $stock->clean_symbol,
-                'price'          => $stock->formatted_price,
-                'change_percent' => (float) $stock->change_percent,
-                'lot'            => $lot,
-                'action'         => $action,
-                'color'          => $action === 'BUY' ? 'up' : 'down',
-            ];
-        }
-
-        return $trades;
+        return [];
     }
 
     public function syncAllSignals(): void
@@ -355,10 +327,19 @@ class StockDataService
      */
     private function bei_fraction(int $price): int
     {
-        if ($price < 200)  return 1;
-        if ($price < 500)  return 2;
-        if ($price < 2000) return 5;
-        if ($price < 5000) return 10;
+        if ($price < 200) {
+            return 1;
+        }
+        if ($price < 500) {
+            return 2;
+        }
+        if ($price < 2000) {
+            return 5;
+        }
+        if ($price < 5000) {
+            return 10;
+        }
+
         return 25;
     }
 
@@ -369,10 +350,8 @@ class StockDataService
 
     /**
      * Kembalikan candle OHLCV sebagai array untuk endpoint API.
-     * - Ambil dari DB jika ada; jika tidak, generate deterministik.
-     * - Tanggal akhir: Jumat 16 Oktober 2026 (config market.as_of)
-     * - Minimal 200 candle harian, lewati akhir pekan.
-     * - IHSG: pakai anchor points yang sudah diverifikasi.
+     * Mengambil data historis nyata dari database atau Yahoo Finance.
+     * Tidak menghasilkan candle acak/simulasi.
      */
     public function getCandlesForApi(Stock $stock, string $tf = '1D'): array
     {
@@ -386,180 +365,72 @@ class StockDataService
             $tf = '1M';
         }
 
-        // Untuk 1W dan 1M, agregasi dari candle harian
+        // Ambil dari DB
         $dbCandles = HistoricalPrice::where('stock_id', $stock->id)
             ->where('timeframe', '1d')
             ->orderBy('date')
             ->get();
 
-        if ($dbCandles->count() >= 200) {
-            $data = $dbCandles->map(fn($c) => [
-                'time'   => $c->date instanceof \Carbon\Carbon ? $c->date->format('Y-m-d') : (string) $c->date,
-                'open'   => (float) $c->open,
-                'high'   => (float) $c->high,
-                'low'    => (float) $c->low,
-                'close'  => (float) $c->close,
+        if ($dbCandles->isNotEmpty()) {
+            $data = $dbCandles->map(fn ($c) => [
+                'time' => $c->date instanceof Carbon ? $c->date->format('Y-m-d') : (string) $c->date,
+                'open' => (float) $c->open,
+                'high' => (float) $c->high,
+                'low' => (float) $c->low,
+                'close' => (float) $c->close,
                 'volume' => (int) $c->volume,
             ])->values()->toArray();
 
             return $tf === '1D' ? $data : $this->aggregateCandles($data, $tf);
         }
 
-        // Generate deterministik jika DB kosong
-        return $this->generateDeterministicCandles($stock, $tf);
+        // Coba Yahoo Finance
+        try {
+            $yfCandles = app(YahooFinanceService::class)->getCandles($stock->symbol, '1D');
+            if (! empty($yfCandles)) {
+                return $tf === '1D' ? $yfCandles : $this->aggregateCandles($yfCandles, $tf);
+            }
+        } catch (\Throwable $e) {
+            // Abaikan kesalahan koneksi
+        }
+
+        return [];
     }
 
     /**
-     * Generate candle deterministik — seed dari symbol, akhiri 16 Okt 2026
-     */
-    private function generateDeterministicCandles(Stock $stock, string $tf): array
-    {
-        $isIhsg  = ($stock->symbol === 'IHSG' || $stock->clean_symbol === 'IHSG');
-        $endDate = Carbon::create(2026, 10, 16, 0, 0, 0, 'Asia/Jakarta'); // Jumat
-        $days    = 280; // lebih dari 200 hari perdagangan
-
-        // IHSG anchor points (diverifikasi)
-        $ihsgAnchors = [
-            '2026-09-30' => 6071.14,
-            '2026-10-05' => 6118.86,
-            '2026-10-09' => 6093.76,
-            '2026-10-12' => 5936.15,
-            '2026-10-14' => 5941.17,
-            '2026-10-15' => 5863.78,
-            '2026-10-16' => 5185.10,
-        ];
-
-        mt_srand(crc32($stock->symbol . '_candle_v1'));
-
-        $closePrice = $isIhsg ? 6071.14 : (float) $stock->current_price;
-        // Mundurkan harga ke perkiraan harga N hari lalu
-        $multiplier = $isIhsg ? 1.0 : 1.0;
-        // Estimasi harga awal: naik balik dari close hari ini
-        $startClose = $isIhsg
-            ? 6200.0
-            : ($closePrice / max(0.5, (1 + (mt_rand(-200, 200) / 10000))));
-
-        $frac = $this->bei_fraction((int) $closePrice);
-
-        $candles  = [];
-        $cursor   = $endDate->copy()->subDays($days);
-        $curClose = $startClose;
-
-        // Buat daftar tanggal perdagangan
-        $tradingDays = [];
-        for ($d = $cursor->copy(); $d->lte($endDate); $d->addDay()) {
-            if (! $d->isWeekend()) {
-                $tradingDays[] = $d->format('Y-m-d');
-            }
-        }
-
-        $totalDays = count($tradingDays);
-        if ($isIhsg && $totalDays > 0) {
-            // Bagi anchor ke indeks relatif
-            $anchorByDate = $ihsgAnchors;
-        }
-
-        foreach ($tradingDays as $i => $dateStr) {
-            $isLast = ($dateStr === '2026-10-16');
-
-            if ($isIhsg && isset($anchorByDate[$dateStr])) {
-                $curClose = $anchorByDate[$dateStr];
-            } elseif ($isLast) {
-                $curClose = $isIhsg ? 5185.10 : (float) $stock->current_price;
-            } else {
-                // Random walk dengan sedikit drift negatif (mencerminkan tren turun)
-                $drift = $isIhsg ? -0.003 : -0.002;
-                $vol   = $isIhsg ? 0.012 : 0.018;
-                $shock = (mt_rand(-1000, 1000) / 1000) * $vol;
-                $curClose = max(50, $curClose * (1 + $drift + $shock));
-                if (! $isIhsg) {
-                    $curClose = $this->round_frac($curClose, $this->bei_fraction((int) $curClose));
-                } else {
-                    $curClose = round($curClose, 2);
-                }
-            }
-
-            // Open, High, Low konsisten
-            if ($isLast && $isIhsg) {
-                $open = 5393.92; $high = 5404.51; $low = 5185.10;
-            } else {
-                $range = $curClose * (mt_rand(8, 20) / 1000);
-                $open  = $isIhsg
-                    ? round($curClose + (mt_rand(-500, 500) / 100), 2)
-                    : $this->round_frac($curClose + (mt_rand(-50, 50) / 10), $this->bei_fraction((int) $curClose));
-                $high  = $isIhsg ? round(max($open, $curClose) + mt_rand(10, 80), 2) : $this->round_frac(max($open, $curClose) + $range * 0.4, $this->bei_fraction((int) $curClose));
-                $low   = $isIhsg ? round(min($open, $curClose) - mt_rand(10, 80), 2) : $this->round_frac(min($open, $curClose) - $range * 0.4, $this->bei_fraction((int) $curClose));
-                $high  = max($high, $open, $curClose);
-                $low   = min($low, $open, $curClose);
-            }
-
-            $volume = mt_rand(5_000_000, 80_000_000);
-
-            $candles[] = [
-                'time'   => $dateStr,
-                'open'   => (float) $open,
-                'high'   => (float) $high,
-                'low'    => (float) $low,
-                'close'  => (float) $curClose,
-                'volume' => $volume,
-            ];
-        }
-
-        return $tf === '1D' ? $candles : $this->aggregateCandles($candles, $tf);
-    }
-
-    /**
-     * Agregasi candle harian ke mingguan atau bulanan, atau fallback intraday
+     * Agregasi candle harian ke mingguan atau bulanan
      */
     private function aggregateCandles(array $dailyCandles, string $tf): array
     {
-        if ($tf === '1D') return $dailyCandles;
+        if ($tf === '1D' || empty($dailyCandles)) {
+            return $dailyCandles;
+        }
 
-        // Fallback untuk intraday (1m, 5m, 15m, 60m, 1j) jika offline
         if (in_array(strtolower($tf), ['1m', '5m', '15m', '60m', '1j'], true)) {
-            $lastCandle = end($dailyCandles);
-            if (! $lastCandle) return $dailyCandles;
-            $baseTs = strtotime($lastCandle['time'] . ' 09:00:00');
-            $step = match(strtolower($tf)) {
-                '1m' => 60,
-                '5m' => 300,
-                '15m' => 900,
-                default => 3600,
-            };
-            $bars = [];
-            $price = (float) $lastCandle['open'];
-            for ($t = $baseTs; $t <= $baseTs + (6 * 3600); $t += $step) {
-                $chg = (mt_rand(-30, 30) / 1000) * $price;
-                $open = $price;
-                $close = max(50, $price + $chg);
-                $high = max($open, $close) + abs($chg * 0.5);
-                $low = min($open, $close) - abs($chg * 0.5);
-                $bars[] = [
-                    'time' => $t,
-                    'open' => round($open, 2),
-                    'high' => round($high, 2),
-                    'low' => round($low, 2),
-                    'close' => round($close, 2),
-                    'volume' => mt_rand(1000, 50000),
-                ];
-                $price = $close;
-            }
-            return $bars;
+            // Intraday tidak disintesis jika tidak ada data tick live
+            return [];
         }
 
         $grouped = [];
         foreach ($dailyCandles as $c) {
-            $dt  = Carbon::parse($c['time']);
+            $dt = Carbon::parse($c['time']);
             $key = $tf === '1W'
                 ? $dt->startOfWeek()->format('Y-m-d')
                 : $dt->startOfMonth()->format('Y-m-d');
 
             if (! isset($grouped[$key])) {
-                $grouped[$key] = ['time' => $key, 'open' => $c['open'], 'high' => $c['high'], 'low' => $c['low'], 'close' => $c['close'], 'volume' => 0];
+                $grouped[$key] = [
+                    'time' => $key,
+                    'open' => $c['open'],
+                    'high' => $c['high'],
+                    'low' => $c['low'],
+                    'close' => $c['close'],
+                    'volume' => 0,
+                ];
             }
-            $grouped[$key]['high']   = max($grouped[$key]['high'], $c['high']);
-            $grouped[$key]['low']    = min($grouped[$key]['low'], $c['low']);
-            $grouped[$key]['close']  = $c['close'];
+            $grouped[$key]['high'] = max($grouped[$key]['high'], $c['high']);
+            $grouped[$key]['low'] = min($grouped[$key]['low'], $c['low']);
+            $grouped[$key]['close'] = $c['close'];
             $grouped[$key]['volume'] += $c['volume'];
         }
 

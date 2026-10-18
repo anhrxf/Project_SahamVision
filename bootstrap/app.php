@@ -1,20 +1,25 @@
 <?php
 
+use App\Services\MarketStatus;
+use App\Services\MarketStatusService;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 
-if (!function_exists('market_status')) {
-    function market_status($time = null): \App\Services\MarketStatus
+if (! function_exists('market_status')) {
+    function market_status($time = null): MarketStatus
     {
         $carbon = null;
-        if ($time instanceof \Carbon\CarbonInterface) {
+        if ($time instanceof CarbonInterface) {
             $carbon = $time;
-        } elseif (is_string($time) && !empty($time)) {
-            $carbon = \Carbon\Carbon::parse($time, \App\Services\MarketStatusService::TIMEZONE);
+        } elseif (is_string($time) && ! empty($time)) {
+            $carbon = Carbon::parse($time, MarketStatusService::TIMEZONE);
         }
-        return \App\Services\MarketStatusService::getStatus($carbon);
+
+        return MarketStatusService::getStatus($carbon);
     }
 }
 

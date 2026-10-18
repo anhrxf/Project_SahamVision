@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\Stock;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -26,6 +25,7 @@ use Illuminate\Support\Facades\Log;
 class TwelveDataService
 {
     private string $apiKey;
+
     private string $baseUrl;
 
     // Batas aman: jaga request agar tidak melebihi quota gratis
@@ -33,7 +33,7 @@ class TwelveDataService
 
     public function __construct()
     {
-        $this->apiKey  = config('services.twelvedata.key', '');
+        $this->apiKey = config('services.twelvedata.key', '');
         $this->baseUrl = rtrim(config('services.twelvedata.base_url', 'https://api.twelvedata.com'), '/');
     }
 
@@ -49,7 +49,9 @@ class TwelveDataService
      */
     public function getQuote(string $symbol): ?array
     {
-        if (! $this->isConfigured()) return null;
+        if (! $this->isConfigured()) {
+            return null;
+        }
 
         $tdSymbol = $this->toTdSymbol($symbol);
         $cacheKey = "td_quote_{$tdSymbol}";
@@ -57,24 +59,28 @@ class TwelveDataService
         return Cache::remember($cacheKey, 300, function () use ($tdSymbol, $symbol) {
             try {
                 $resp = Http::timeout(10)->get("{$this->baseUrl}/quote", [
-                    'symbol'   => $tdSymbol,
-                    'apikey'   => $this->apiKey,
-                    'dp'       => 2,      // decimal places
+                    'symbol' => $tdSymbol,
+                    'apikey' => $this->apiKey,
+                    'dp' => 2,      // decimal places
                 ]);
 
-                if (! $resp->successful()) return null;
+                if (! $resp->successful()) {
+                    return null;
+                }
 
                 $data = $resp->json();
 
                 if (isset($data['status']) && $data['status'] === 'error') {
-                    Log::warning("TwelveData quote error [{$symbol}]: " . ($data['message'] ?? 'unknown'));
+                    Log::warning("TwelveData quote error [{$symbol}]: ".($data['message'] ?? 'unknown'));
+
                     return null;
                 }
 
                 return $this->parseQuote($data);
 
             } catch (\Throwable $e) {
-                Log::error("TwelveData getQuote [{$symbol}]: " . $e->getMessage());
+                Log::error("TwelveData getQuote [{$symbol}]: ".$e->getMessage());
+
                 return null;
             }
         });
@@ -87,29 +93,35 @@ class TwelveDataService
      */
     public function getBatchQuotes(array $symbols): array
     {
-        if (! $this->isConfigured() || empty($symbols)) return [];
+        if (! $this->isConfigured() || empty($symbols)) {
+            return [];
+        }
 
         $results = [];
-        $chunks  = array_chunk($symbols, self::BATCH_SIZE);
+        $chunks = array_chunk($symbols, self::BATCH_SIZE);
 
         foreach ($chunks as $chunk) {
             $tdSymbols = array_map([$this, 'toTdSymbol'], $chunk);
-            $joined    = implode(',', $tdSymbols);
-            $cacheKey  = 'td_batch_' . md5($joined);
+            $joined = implode(',', $tdSymbols);
+            $cacheKey = 'td_batch_'.md5($joined);
 
             $batch = Cache::remember($cacheKey, 300, function () use ($joined) {
                 try {
                     $resp = Http::timeout(15)->get("{$this->baseUrl}/quote", [
                         'symbol' => $joined,
                         'apikey' => $this->apiKey,
-                        'dp'     => 2,
+                        'dp' => 2,
                     ]);
 
-                    if (! $resp->successful()) return [];
+                    if (! $resp->successful()) {
+                        return [];
+                    }
+
                     return $resp->json();
 
                 } catch (\Throwable $e) {
-                    Log::error("TwelveData getBatchQuotes: " . $e->getMessage());
+                    Log::error('TwelveData getBatchQuotes: '.$e->getMessage());
+
                     return [];
                 }
             });
@@ -125,11 +137,17 @@ class TwelveDataService
             } else {
                 // Multiple results: keyed by TD symbol (misal "BBCA:IDX")
                 foreach ($batch as $tdKey => $quoteData) {
-                    if (! is_array($quoteData)) continue;
-                    if (isset($quoteData['status']) && $quoteData['status'] === 'error') continue;
+                    if (! is_array($quoteData)) {
+                        continue;
+                    }
+                    if (isset($quoteData['status']) && $quoteData['status'] === 'error') {
+                        continue;
+                    }
 
                     $parsed = $this->parseQuote($quoteData);
-                    if (! $parsed) continue;
+                    if (! $parsed) {
+                        continue;
+                    }
 
                     // Cari simbol original yang cocok
                     foreach ($chunk as $origSymbol) {
@@ -153,47 +171,54 @@ class TwelveDataService
      */
     public function getCandles(string $symbol, string $tf = '1D'): array
     {
-        if (! $this->isConfigured()) return [];
+        if (! $this->isConfigured()) {
+            return [];
+        }
 
-        $tdSymbol  = $this->toTdSymbol($symbol);
-        $interval  = $this->tfToInterval($tf);
+        $tdSymbol = $this->toTdSymbol($symbol);
+        $interval = $this->tfToInterval($tf);
         $outputSize = ($tf === '1D') ? 250 : 104; // ~1 tahun untuk daily, ~2 tahun untuk weekly/monthly
         $cacheTime = ($tf === '1D') ? 21600 : 3600; // 6 jam untuk daily (sesuai spesifikasi), 1 jam untuk weekly/monthly
-        $cacheKey  = "td_candle_{$tdSymbol}_{$tf}";
+        $cacheKey = "td_candle_{$tdSymbol}_{$tf}";
 
         return Cache::remember($cacheKey, $cacheTime, function () use ($tdSymbol, $interval, $outputSize) {
             try {
                 $resp = Http::timeout(20)->get("{$this->baseUrl}/time_series", [
-                    'symbol'      => $tdSymbol,
-                    'interval'    => $interval,
-                    'outputsize'  => $outputSize,
-                    'apikey'      => $this->apiKey,
-                    'dp'          => 2,
-                    'order'       => 'ASC',     // candle dari lama ke baru
-                    'timezone'    => 'Asia/Jakarta',
+                    'symbol' => $tdSymbol,
+                    'interval' => $interval,
+                    'outputsize' => $outputSize,
+                    'apikey' => $this->apiKey,
+                    'dp' => 2,
+                    'order' => 'ASC',     // candle dari lama ke baru
+                    'timezone' => 'Asia/Jakarta',
                 ]);
 
-                if (! $resp->successful()) return [];
+                if (! $resp->successful()) {
+                    return [];
+                }
 
                 $data = $resp->json();
 
                 if (isset($data['status']) && $data['status'] === 'error') {
-                    Log::warning("TwelveData candles error [{$tdSymbol}]: " . ($data['message'] ?? 'unknown'));
+                    Log::warning("TwelveData candles error [{$tdSymbol}]: ".($data['message'] ?? 'unknown'));
+
                     return [];
                 }
 
                 $values = $data['values'] ?? [];
-                return array_map(fn($c) => [
-                    'time'   => substr($c['datetime'], 0, 10), // ambil tanggal saja
-                    'open'   => (float) $c['open'],
-                    'high'   => (float) $c['high'],
-                    'low'    => (float) $c['low'],
-                    'close'  => (float) $c['close'],
+
+                return array_map(fn ($c) => [
+                    'time' => substr($c['datetime'], 0, 10), // ambil tanggal saja
+                    'open' => (float) $c['open'],
+                    'high' => (float) $c['high'],
+                    'low' => (float) $c['low'],
+                    'close' => (float) $c['close'],
                     'volume' => isset($c['volume']) ? (int) $c['volume'] : 0,
                 ], $values);
 
             } catch (\Throwable $e) {
-                Log::error("TwelveData getCandles [{$tdSymbol}]: " . $e->getMessage());
+                Log::error("TwelveData getCandles [{$tdSymbol}]: ".$e->getMessage());
+
                 return [];
             }
         });
@@ -206,21 +231,27 @@ class TwelveDataService
      */
     public function getIdxSymbols(): array
     {
-        if (! $this->isConfigured()) return [];
+        if (! $this->isConfigured()) {
+            return [];
+        }
 
         return Cache::remember('td_idx_symbols', 86400, function () {
             try {
                 $resp = Http::timeout(30)->get("{$this->baseUrl}/stocks", [
                     'exchange' => 'IDX',
-                    'apikey'   => $this->apiKey,
+                    'apikey' => $this->apiKey,
                 ]);
 
-                if (! $resp->successful()) return [];
+                if (! $resp->successful()) {
+                    return [];
+                }
                 $data = $resp->json();
+
                 return array_column($data['data'] ?? [], 'symbol');
 
             } catch (\Throwable $e) {
-                Log::error("TwelveData getIdxSymbols: " . $e->getMessage());
+                Log::error('TwelveData getIdxSymbols: '.$e->getMessage());
+
                 return [];
             }
         });
@@ -241,6 +272,7 @@ class TwelveDataService
 
         // Hapus suffix .JK lalu tambah exchange IDX
         $code = str_replace('.JK', '', $upper);
+
         return "{$code}:IDX";
     }
 
@@ -250,8 +282,8 @@ class TwelveDataService
     private function tfToInterval(string $tf): string
     {
         return match (strtoupper($tf)) {
-            '1W'    => '1week',
-            '1M'    => '1month',
+            '1W' => '1week',
+            '1M' => '1month',
             default => '1day',
         };
     }
@@ -270,7 +302,7 @@ class TwelveDataService
             return false;
         }
 
-        $minuteKey = 'td_rate_limit_' . now()->format('YmdHi');
+        $minuteKey = 'td_rate_limit_'.now()->format('YmdHi');
         $credits = (int) Cache::get($minuteKey, 0);
         $maxCredits = (int) config('services.twelvedata.credits_per_minute', 8);
 
@@ -279,7 +311,7 @@ class TwelveDataService
 
     public function incrementRateLimit(): void
     {
-        $minuteKey = 'td_rate_limit_' . now()->format('YmdHi');
+        $minuteKey = 'td_rate_limit_'.now()->format('YmdHi');
         $credits = (int) Cache::get($minuteKey, 0);
         Cache::put($minuteKey, $credits + 1, 120);
     }
@@ -299,11 +331,13 @@ class TwelveDataService
                 $resp = Http::timeout(20)->get("{$this->baseUrl}/forex_pairs", $params);
                 if ($resp->successful()) {
                     $data = $resp->json();
+
                     return $data['data'] ?? [];
                 }
             } catch (\Throwable $e) {
-                Log::warning("TwelveData forexPairs fetch failed: " . $e->getMessage());
+                Log::warning('TwelveData forexPairs fetch failed: '.$e->getMessage());
             }
+
             return [];
         });
     }
@@ -323,11 +357,13 @@ class TwelveDataService
                 $resp = Http::timeout(20)->get("{$this->baseUrl}/commodities", $params);
                 if ($resp->successful()) {
                     $data = $resp->json();
+
                     return $data['data'] ?? [];
                 }
             } catch (\Throwable $e) {
-                Log::warning("TwelveData commodities fetch failed: " . $e->getMessage());
+                Log::warning('TwelveData commodities fetch failed: '.$e->getMessage());
             }
+
             return [];
         });
     }
@@ -337,9 +373,9 @@ class TwelveDataService
         $pairClean = strtoupper(trim($pair));
         $providerSymbol = str_contains($pairClean, '/')
             ? $pairClean
-            : (strlen($pairClean) === 6 ? substr($pairClean, 0, 3) . '/' . substr($pairClean, 3) : $pairClean);
+            : (strlen($pairClean) === 6 ? substr($pairClean, 0, 3).'/'.substr($pairClean, 3) : $pairClean);
 
-        $cacheKey = 'td_quote_' . str_replace('/', '_', $providerSymbol);
+        $cacheKey = 'td_quote_'.str_replace('/', '_', $providerSymbol);
 
         // Jika ada di cache dan masih valid
         if (Cache::has($cacheKey)) {
@@ -360,11 +396,13 @@ class TwelveDataService
             if ($resp->status() === 429) {
                 Cache::put('twelvedata_blocked_until', now()->addSeconds(60)->timestamp, 60);
                 Log::warning("TwelveData 429 rate limit [{$providerSymbol}], falling back to simulation.");
+
                 return $this->getSimulatedQuote($providerSymbol);
             }
 
             if (in_array($resp->status(), [401, 403, 404]) || ! $resp->successful()) {
                 Log::warning("TwelveData HTTP {$resp->status()} [{$providerSymbol}], falling back to simulation.");
+
                 return $this->getSimulatedQuote($providerSymbol);
             }
 
@@ -375,19 +413,22 @@ class TwelveDataService
                 if ($code === 429) {
                     Cache::put('twelvedata_blocked_until', now()->addSeconds(60)->timestamp, 60);
                 }
-                Log::warning("TwelveData quote error [{$providerSymbol}]: " . ($data['message'] ?? ''));
+                Log::warning("TwelveData quote error [{$providerSymbol}]: ".($data['message'] ?? ''));
+
                 return $this->getSimulatedQuote($providerSymbol);
             }
 
             $parsed = $this->parseForexQuote($providerSymbol, $data);
             if ($parsed) {
                 Cache::put($cacheKey, $parsed, 60);
+
                 return $parsed;
             }
 
             return $this->getSimulatedQuote($providerSymbol);
         } catch (\Throwable $e) {
-            Log::error("TwelveData quote exception [{$providerSymbol}]: " . $e->getMessage());
+            Log::error("TwelveData quote exception [{$providerSymbol}]: ".$e->getMessage());
+
             return $this->getSimulatedQuote($providerSymbol);
         }
     }
@@ -422,26 +463,26 @@ class TwelveDataService
         $isMarketOpen = ! now()->isWeekend();
 
         return [
-            'symbol'          => $symbolClean,
+            'symbol' => $symbolClean,
             'provider_symbol' => $providerSymbol,
-            'price'           => $close,
-            'change'          => $change,
-            'pct'             => $pct,
-            'change_pips'     => $changePips,
-            'open'            => $open,
-            'high'            => $high,
-            'low'             => $low,
-            'prev_close'      => $prevClose,
-            'bid'             => $bid,
-            'ask'             => $ask,
-            'spread'          => $spread,
-            'decimals'        => $decimals,
-            'pip_size'        => $pipSize,
-            'data_source'     => 'delayed',
-            'badge_label'     => 'Tertunda ~15 mnt',
-            'updated_at'      => now()->toDateTimeString(),
-            'is_market_open'  => $isMarketOpen,
-            'is_simulated'    => false,
+            'price' => $close,
+            'change' => $change,
+            'pct' => $pct,
+            'change_pips' => $changePips,
+            'open' => $open,
+            'high' => $high,
+            'low' => $low,
+            'prev_close' => $prevClose,
+            'bid' => $bid,
+            'ask' => $ask,
+            'spread' => $spread,
+            'decimals' => $decimals,
+            'pip_size' => $pipSize,
+            'data_source' => 'delayed',
+            'badge_label' => 'Tertunda ~15 mnt',
+            'updated_at' => now()->toDateTimeString(),
+            'is_market_open' => $isMarketOpen,
+            'is_simulated' => false,
         ];
     }
 
@@ -474,7 +515,7 @@ class TwelveDataService
                 'GBPJPY' => 198.500,
                 'XAUUSD' => 2680.50,
                 'XAGUSD' => 31.40,
-                default  => ($isMetal ? 2500.00 : ($isJpy ? 150.000 : 1.10000)),
+                default => ($isMetal ? 2500.00 : ($isJpy ? 150.000 : 1.10000)),
             };
         }
 
@@ -499,26 +540,26 @@ class TwelveDataService
         $isMarketOpen = ! now()->isWeekend();
 
         return [
-            'symbol'          => $symbolClean,
+            'symbol' => $symbolClean,
             'provider_symbol' => $providerSymbol,
-            'price'           => $basePrice,
-            'change'          => $change,
-            'pct'             => $pct,
-            'change_pips'     => $changePips,
-            'open'            => $basePrice,
-            'high'            => round($basePrice + ($halfSpread * 4), $decimals),
-            'low'             => round($basePrice - ($halfSpread * 4), $decimals),
-            'prev_close'      => $prevClose,
-            'bid'             => $bid,
-            'ask'             => $ask,
-            'spread'          => $spread,
-            'decimals'        => $decimals,
-            'pip_size'        => $pipSize,
-            'data_source'     => 'simulated',
-            'badge_label'     => 'Simulasi',
-            'updated_at'      => now()->toDateTimeString(),
-            'is_market_open'  => $isMarketOpen,
-            'is_simulated'    => true,
+            'price' => $basePrice,
+            'change' => $change,
+            'pct' => $pct,
+            'change_pips' => $changePips,
+            'open' => $basePrice,
+            'high' => round($basePrice + ($halfSpread * 4), $decimals),
+            'low' => round($basePrice - ($halfSpread * 4), $decimals),
+            'prev_close' => $prevClose,
+            'bid' => $bid,
+            'ask' => $ask,
+            'spread' => $spread,
+            'decimals' => $decimals,
+            'pip_size' => $pipSize,
+            'data_source' => 'simulated',
+            'badge_label' => 'Simulasi',
+            'updated_at' => now()->toDateTimeString(),
+            'is_market_open' => $isMarketOpen,
+            'is_simulated' => true,
         ];
     }
 }

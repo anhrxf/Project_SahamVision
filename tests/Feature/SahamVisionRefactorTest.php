@@ -2,12 +2,14 @@
 
 namespace Tests\Feature;
 
-use App\Models\PaperTrade;
 use App\Models\Signal;
 use App\Models\Stock;
+use App\Services\BybitService;
 use App\Services\ConfluenceSignalEngine;
 use App\Services\TwelveDataService;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -34,7 +36,7 @@ class SahamVisionRefactorTest extends TestCase
         $merkSearch = $this->getJson('/api/v1/search?q=MERK');
         $merkSearch->assertStatus(200);
         $merkResults = collect($merkSearch->json('data') ?? $merkSearch->json());
-        $this->assertTrue($merkResults->contains(fn($item) => str_contains($item['symbol'], 'MERK')));
+        $this->assertTrue($merkResults->contains(fn ($item) => str_contains($item['symbol'], 'MERK')));
 
         // SMGA must exist and be searchable
         $smga = Stock::where('symbol', 'LIKE', '%SMGA%')->first();
@@ -42,7 +44,7 @@ class SahamVisionRefactorTest extends TestCase
         $smgaSearch = $this->getJson('/api/v1/search?q=SMGA');
         $smgaSearch->assertStatus(200);
         $smgaResults = collect($smgaSearch->json('data') ?? $smgaSearch->json());
-        $this->assertTrue($smgaResults->contains(fn($item) => str_contains($item['symbol'], 'SMGA')));
+        $this->assertTrue($smgaResults->contains(fn ($item) => str_contains($item['symbol'], 'SMGA')));
     }
 
     /**
@@ -123,7 +125,7 @@ class SahamVisionRefactorTest extends TestCase
     public function test_no_sell_signals_for_idx_category(): void
     {
         // 1. Verify in database: no IDX stock has SELL or STRONG SELL
-        $invalidDbSignals = Signal::whereHas('stock', fn($q) => $q->where('category', 'idx'))
+        $invalidDbSignals = Signal::whereHas('stock', fn ($q) => $q->where('category', 'idx'))
             ->whereIn('signal_type', ['SELL', 'STRONG SELL'])
             ->count();
         $this->assertEquals(0, $invalidDbSignals, 'Database must not contain SELL or STRONG SELL signals for IDX stocks.');
@@ -165,7 +167,7 @@ class SahamVisionRefactorTest extends TestCase
     {
         // IDX stock (long_only)
         $idxStock = Stock::where('category', 'idx')->first();
-        if (!$idxStock) {
+        if (! $idxStock) {
             $idxStock = Stock::create([
                 'symbol' => 'TESTIDX.JK',
                 'name' => 'Test IDX',
@@ -191,7 +193,7 @@ class SahamVisionRefactorTest extends TestCase
 
         // Forex pair (long_short)
         $forexStock = Stock::where('category', 'forex')->first();
-        if (!$forexStock) {
+        if (! $forexStock) {
             $forexStock = Stock::create([
                 'symbol' => 'EURUSD',
                 'provider_symbol' => 'EUR/USD',
@@ -270,7 +272,7 @@ class SahamVisionRefactorTest extends TestCase
         $this->assertNotNull($eurusd);
         $this->assertEquals('EUR/USD', $eurusd->provider_symbol);
         $this->assertEquals('Major', $eurusd->currency_group);
-        $this->assertEquals(0.0001, (float)$eurusd->pip_size);
+        $this->assertEquals(0.0001, (float) $eurusd->pip_size);
         $this->assertEquals('forex', $eurusd->category);
 
         // Assert XAUUSD exists with provider_symbol XAU/USD and no duplicate
@@ -280,7 +282,7 @@ class SahamVisionRefactorTest extends TestCase
         $xauusd = Stock::where('symbol', 'XAUUSD')->first();
         $this->assertEquals('XAU/USD', $xauusd->provider_symbol);
         $this->assertEquals('Metals', $xauusd->currency_group);
-        $this->assertEquals(0.01, (float)$xauusd->pip_size);
+        $this->assertEquals(0.01, (float) $xauusd->pip_size);
         $this->assertEquals('commodity', $xauusd->category);
     }
 
@@ -325,7 +327,7 @@ class SahamVisionRefactorTest extends TestCase
         foreach ($jsonEndpoints as $endpoint) {
             $response = $this->getJson($endpoint);
             $response->assertStatus(200);
-            $content = (string)$response->getContent();
+            $content = (string) $response->getContent();
             $this->assertStringNotContainsString($fakeApiKey, $content);
             $this->assertStringNotContainsString($fakeBybitKey, $content);
             $this->assertStringNotContainsString($fakeBybitSecret, $content);
@@ -361,23 +363,23 @@ class SahamVisionRefactorTest extends TestCase
      */
     public function test_bybit_service_parses_ticker_and_falls_back_gracefully(): void
     {
-        Http::fake(function (\Illuminate\Http\Client\Request $request) {
+        Http::fake(function (Request $request) {
             if (str_contains($request->url(), 'symbol=EURUSD')) {
                 return Http::response([
                     'retCode' => 0,
-                    'retMsg'  => 'OK',
-                    'result'  => [
+                    'retMsg' => 'OK',
+                    'result' => [
                         'category' => 'linear',
-                        'list'     => [
+                        'list' => [
                             [
-                                'symbol'       => 'EURUSD',
-                                'lastPrice'    => '1.08550',
+                                'symbol' => 'EURUSD',
+                                'lastPrice' => '1.08550',
                                 'prevPrice24h' => '1.08000',
                                 'price24hPcnt' => '0.00509',
                                 'highPrice24h' => '1.08900',
-                                'lowPrice24h'  => '1.07900',
-                                'bid1Price'    => '1.08540',
-                                'ask1Price'    => '1.08560',
+                                'lowPrice24h' => '1.07900',
+                                'bid1Price' => '1.08540',
+                                'ask1Price' => '1.08560',
                             ],
                         ],
                     ],
@@ -387,7 +389,7 @@ class SahamVisionRefactorTest extends TestCase
             return Http::response(['retCode' => 10001, 'retMsg' => 'error'], 500);
         });
 
-        $service = app(\App\Services\BybitService::class);
+        $service = app(BybitService::class);
         $quote = $service->quote('EURUSD');
 
         $this->assertNotNull($quote);
@@ -398,7 +400,7 @@ class SahamVisionRefactorTest extends TestCase
         $this->assertEquals(2.0, $quote['spread']); // (1.08560 - 1.08540) / 0.0001 = 2.0 pips
 
         // Test fallback saat network / HTTP error
-        \Illuminate\Support\Facades\Cache::forget('bybit_quote_GBPUSD');
+        Cache::forget('bybit_quote_GBPUSD');
         $quoteFail = $service->quote('GBPUSD');
         $this->assertNull($quoteFail);
     }
