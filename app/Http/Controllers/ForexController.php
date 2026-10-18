@@ -6,7 +6,9 @@ use App\Models\Signal;
 use App\Models\Stock;
 use App\Services\BybitService;
 use App\Services\ConfluenceSignalEngine;
+use App\Services\MarketDataManager;
 use App\Services\TwelveDataService;
+use App\Services\YahooFinanceService;
 use Illuminate\Http\Request;
 
 class ForexController extends Controller
@@ -74,12 +76,55 @@ class ForexController extends Controller
             })
             ->firstOrFail();
 
-        // Coba ambil dari Bybit API terlebih dahulu, fallback ke Twelve Data
+        // Coba ambil dari Bybit API terlebih dahulu, fallback ke Twelve Data, lalu Yahoo Finance (GC=F)
         $quote = $bybit->quote($stock->symbol)
             ?? $twelveData->quote($stock->provider_symbol ?? $stock->symbol);
 
+        if (! $quote) {
+            $yfService = app(YahooFinanceService::class);
+            $yfQuote = $yfService->getQuote($stock->provider_symbol ?? $stock->symbol);
+            if ($yfQuote && ! empty($yfQuote['price'])) {
+                $change = (float) ($yfQuote['change'] ?? 0);
+                $pipVal = (float) ($stock->pip_size ?: 0.01);
+                $quote = [
+                    'price' => (float) $yfQuote['price'],
+                    'open' => (float) ($yfQuote['open'] ?? $yfQuote['price']),
+                    'high' => (float) ($yfQuote['high'] ?? $yfQuote['price']),
+                    'low' => (float) ($yfQuote['low'] ?? $yfQuote['price']),
+                    'prev_close' => (float) ($yfQuote['prev_close'] ?? $yfQuote['price']),
+                    'change' => $change,
+                    'pct' => (float) ($yfQuote['pct'] ?? 0),
+                    'change_pips' => $pipVal > 0 ? round($change / $pipVal, 1) : 0,
+                    'bid' => null,
+                    'ask' => null,
+                    'spread' => null,
+                    'data_source' => 'delayed',
+                    'updated_at' => now()->format('H:i:s'),
+                ];
+            }
+        }
+
+        if (! $quote) {
+            $pipVal = (float) ($stock->pip_size ?: 0.01);
+            $quote = [
+                'price' => (float) $stock->current_price,
+                'open' => (float) ($stock->previous_close ?: $stock->current_price),
+                'high' => (float) ($stock->day_high ?: $stock->current_price),
+                'low' => (float) ($stock->day_low ?: $stock->current_price),
+                'prev_close' => (float) $stock->previous_close,
+                'change' => (float) $stock->change_price,
+                'pct' => (float) $stock->change_percent,
+                'change_pips' => $pipVal > 0 ? round($stock->change_price / $pipVal, 1) : 0,
+                'bid' => null,
+                'ask' => null,
+                'spread' => null,
+                'data_source' => $stock->data_source ?: 'delayed',
+                'updated_at' => $stock->updated_at?->format('H:i:s') ?? now()->format('H:i:s'),
+            ];
+        }
+
         // Perbarui harga terakhir di DB jika didapat
-        if (isset($quote['price']) && $quote['price'] > 0) {
+        if (isset($quote['price']) && $quote['price'] > 0 && $quote['price'] != $stock->current_price) {
             $stock->update([
                 'current_price' => $quote['price'],
                 'previous_close' => $quote['prev_close'] ?? $stock->previous_close,
@@ -106,6 +151,10 @@ class ForexController extends Controller
 
         $isMarketOpen = ! now()->isWeekend();
 
-        return view('forex.show', compact('stock', 'quote', 'signal', 'decimals', 'pipSize', 'isMarketOpen', 'isMetal', 'isJpy'));
+        // Ambil data candle historis asli (DB + Yahoo Finance)
+        $candlesEnvelope = app(MarketDataManager::class)->getCandles($stock->symbol, '1D');
+        $candles = $candlesEnvelope['data'] ?? [];
+
+        return view('forex.show', compact('stock', 'quote', 'signal', 'decimals', 'pipSize', 'isMarketOpen', 'isMetal', 'isJpy', 'candles'));
     }
 }

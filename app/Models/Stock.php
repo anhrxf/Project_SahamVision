@@ -38,6 +38,14 @@ class Stock extends Model
         'pip_size',
     ];
 
+    /**
+     * Definisi Konvensi Pip Emas (XAUUSD / Gold Futures):
+     * - Pip emas didefinisikan sebagai pergerakan harga $0.10 (sepuluh sen) per troy ounce (pip_size = 0.1).
+     * - 1 standard lot emas = 100 troy ounce.
+     * - Pergerakan 1 pip ($0.10) pada 1 standard lot bernilai 100 oz * $0.10 = $10.00 USD.
+     * - Satuan cent ($0.01) disebut point (1 pip = 10 points).
+     * Untuk Forex mayor standar: pip_size = 0.0001 (atau 0.01 untuk pasangan JPY).
+     */
     protected $casts = [
         'current_price' => 'double',
         'previous_close' => 'double',

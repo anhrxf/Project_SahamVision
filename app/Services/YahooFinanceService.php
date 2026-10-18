@@ -186,11 +186,11 @@ class YahooFinanceService
             return '%5EJKSE'; // URL-encoded ^JKSE
         }
 
-        // Komoditas
-        if ($upper === 'XAU-USD' || $upper === 'GOLD') {
+        // Komoditas & Logam Mulia
+        if (in_array($upper, ['XAU-USD', 'XAUUSD', 'GOLD', 'GC=F'], true)) {
             return 'GC=F';
         }
-        if ($upper === 'XAG-USD' || $upper === 'SILVER') {
+        if (in_array($upper, ['XAG-USD', 'XAGUSD', 'SILVER', 'SI=F'], true)) {
             return 'SI=F';
         }
 

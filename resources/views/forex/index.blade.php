@@ -156,7 +156,7 @@
                                 @elseif($p->data_source === 'estimate')
                                     <span class="pill text-[10px] bg-brand/10 text-brand border-brand/30">Estimasi</span>
                                 @else
-                                    <span class="pill text-[10px] bg-panel text-muted border-theme">Simulasi</span>
+                                    <span class="pill text-[10px] bg-sky-500/10 text-sky-500 border-sky-500/30">Tertunda</span>
                                 @endif
                             </td>
                             <td class="py-2.5 px-3 text-right">

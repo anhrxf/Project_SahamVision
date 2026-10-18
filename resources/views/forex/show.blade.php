@@ -45,12 +45,13 @@
                     <span class="pill text-xs bg-panel text-muted border-theme">
                         {{ $stock->currency_group ?? 'Major' }}
                     </span>
-                    @if($quote['data_source'] === 'verified')
+                    @if($stock->symbol === 'XAUUSD' || $stock->provider_symbol === 'GC=F')
+                        <span class="pill text-xs bg-amber-500/10 text-amber-500 border-amber-500/30 font-medium">Gold Futures (GC=F), bukan spot</span>
+                    @endif
+                    @if(($quote['data_source'] ?? '') === 'verified')
                         <span class="pill text-xs bg-emerald-500/10 text-emerald-500 border-emerald-500/30">Terverifikasi</span>
-                    @elseif($quote['data_source'] === 'delayed')
-                        <span class="pill text-xs bg-sky-500/10 text-sky-500 border-sky-500/30">Tertunda ~15 mnt</span>
                     @else
-                        <span class="pill text-xs bg-panel text-muted border-theme">Simulasi</span>
+                        <span class="pill text-xs bg-sky-500/10 text-sky-500 border-sky-500/30">Tertunda ~15 mnt</span>
                     @endif
                 </div>
                 <div class="text-xs text-muted mt-0.5">
@@ -87,7 +88,19 @@
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            <span><strong>Pasar forex tutup</strong> pada akhir pekan (Sabtu-Minggu). Kuotasi dan spread di bawah mencerminkan harga penutupan sesi terakhir.</span>
+            <span><strong>Pasar {{ $stock->category === 'commodity' ? 'komoditas' : 'forex' }} tutup</strong> pada akhir pekan (Sabtu-Minggu). Kuotasi dan spread di bawah mencerminkan harga penutupan sesi terakhir.</span>
+        </div>
+    @endif
+
+    @if($stock->symbol === 'XAUUSD' || $stock->provider_symbol === 'GC=F')
+        <div class="px-4 py-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-400 text-xs flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <svg class="w-4 h-4 shrink-0 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span><strong>Instrumen Komoditas Emas:</strong> Data harga dan grafik bersumber dari <strong>Gold Futures (GC=F), bukan spot</strong>. Pergerakan 1 pip emas = $0.10 USD per troy ounce.</span>
+            </div>
+            <span class="pill text-[10px] bg-panel text-muted border-theme shrink-0">Comex Benchmark</span>
         </div>
     @endif
 
@@ -96,6 +109,34 @@
 
         <!-- Left 2 Cols: Signal & Chart -->
         <div class="lg:col-span-2 space-y-4">
+
+            <!-- Interactive Candlestick Chart -->
+            <div class="bg-surface border border-theme rounded-lg p-4 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-theme pb-2.5">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-semibold text-main uppercase">Grafik Candlestick Harian (1D)</span>
+                        @if($stock->symbol === 'XAUUSD' || $stock->provider_symbol === 'GC=F')
+                            <span class="pill text-[10px] bg-amber-500/10 text-amber-500 border-amber-500/30 font-medium">Gold Futures (GC=F), bukan spot</span>
+                        @endif
+                    </div>
+                    <div class="flex items-center gap-2 text-xs">
+                        <span class="text-[11px] text-muted">Sumber: <strong class="text-main">{{ ($candles['source'] ?? '') === 'db+yahoo' ? 'Dataset Historis + Yahoo' : 'Yahoo Finance' }}</strong></span>
+                        <span class="pill text-[10px] bg-sky-500/10 text-sky-500 border-sky-500/30">Tertunda</span>
+                    </div>
+                </div>
+
+                <!-- OHLC Legend -->
+                <div class="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums text-muted bg-panel/50 px-2.5 py-1.5 rounded border border-theme">
+                    <span>O: <strong class="text-main" id="forex-ohlc-open">-</strong></span>
+                    <span>H: <strong class="text-up" id="forex-ohlc-high">-</strong></span>
+                    <span>L: <strong class="text-down" id="forex-ohlc-low">-</strong></span>
+                    <span>C: <strong class="text-main" id="forex-ohlc-close">-</strong></span>
+                    <span>Vol: <strong class="text-main" id="forex-ohlc-vol">-</strong></span>
+                </div>
+
+                <!-- Chart Container -->
+                <div class="w-full h-[380px] relative rounded overflow-hidden" id="forexCandlestickChart"></div>
+            </div>
 
             <!-- Confluence Signal Card (Long/Short) -->
             <div class="bg-surface border border-theme rounded-lg p-4 space-y-3">
@@ -350,4 +391,140 @@
     </div>
 
 </div>
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const container = document.getElementById('forexCandlestickChart');
+    if (!container || typeof LightweightCharts === 'undefined') return;
+
+    const rawData = @json($candles['data'] ?? []);
+    if (!Array.isArray(rawData) || rawData.length === 0) {
+        container.innerHTML = '<div class="flex items-center justify-center h-full text-muted text-xs">Data candlestick belum tersedia</div>';
+        return;
+    }
+
+    const isDark = document.documentElement.classList.contains('dark') || 
+                   window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+    const chart = LightweightCharts.createChart(container, {
+        width: container.clientWidth || 600,
+        height: 380,
+        layout: {
+            background: { color: 'transparent' },
+            textColor: isDark ? '#94a3b8' : '#64748b',
+            fontFamily: 'Inter, sans-serif',
+            fontSize: 11,
+        },
+        grid: {
+            vertLines: { color: isDark ? 'rgba(51, 65, 85, 0.25)' : 'rgba(226, 232, 240, 0.6)' },
+            horzLines: { color: isDark ? 'rgba(51, 65, 85, 0.25)' : 'rgba(226, 232, 240, 0.6)' },
+        },
+        crosshair: {
+            mode: LightweightCharts.CrosshairMode.Normal,
+        },
+        rightPriceScale: {
+            borderColor: isDark ? '#334155' : '#cbd5e1',
+            scaleMargins: {
+                top: 0.1,
+                bottom: 0.2,
+            },
+        },
+        timeScale: {
+            borderColor: isDark ? '#334155' : '#cbd5e1',
+            timeVisible: true,
+            secondsVisible: false,
+        },
+    });
+
+    const candleSeries = chart.addCandlestickSeries({
+        upColor: '#10b981',
+        downColor: '#ef4444',
+        borderUpColor: '#10b981',
+        borderDownColor: '#ef4444',
+        wickUpColor: '#10b981',
+        wickDownColor: '#ef4444',
+        priceFormat: {
+            type: 'price',
+            precision: {{ $decimals }},
+            minMove: {{ $pipSize }},
+        },
+    });
+
+    // Format and sort candle data
+    const formattedData = rawData.map(c => ({
+        time: c.time,
+        open: Number(c.open),
+        high: Number(c.high),
+        low: Number(c.low),
+        close: Number(c.close),
+    })).sort((a, b) => (a.time > b.time ? 1 : -1));
+
+    candleSeries.setData(formattedData);
+
+    // Volume Series
+    const volumeData = rawData.map(c => ({
+        time: c.time,
+        value: Number(c.volume || 0),
+        color: Number(c.close) >= Number(c.open) ? 'rgba(16, 185, 129, 0.25)' : 'rgba(239, 68, 68, 0.25)',
+    })).sort((a, b) => (a.time > b.time ? 1 : -1));
+
+    const volumeSeries = chart.addHistogramSeries({
+        priceFormat: { type: 'volume' },
+        priceScaleId: '', // overlay
+        scaleMargins: {
+            top: 0.8,
+            bottom: 0,
+        },
+    });
+    volumeSeries.setData(volumeData);
+
+    // Update OHLC Legend on hover
+    const elO = document.getElementById('forex-ohlc-open');
+    const elH = document.getElementById('forex-ohlc-high');
+    const elL = document.getElementById('forex-ohlc-low');
+    const elC = document.getElementById('forex-ohlc-close');
+    const elV = document.getElementById('forex-ohlc-vol');
+
+    const updateLegend = (bar, vol) => {
+        if (!bar) return;
+        if (elO) elO.textContent = Number(bar.open).toFixed({{ $decimals }});
+        if (elH) elH.textContent = Number(bar.high).toFixed({{ $decimals }});
+        if (elL) elL.textContent = Number(bar.low).toFixed({{ $decimals }});
+        if (elC) elC.textContent = Number(bar.close).toFixed({{ $decimals }});
+        if (elV) elV.textContent = vol !== undefined ? Number(vol).toLocaleString('id-ID') : '-';
+    };
+
+    if (formattedData.length > 0) {
+        const lastBar = formattedData[formattedData.length - 1];
+        const lastVol = volumeData[volumeData.length - 1]?.value;
+        updateLegend(lastBar, lastVol);
+    }
+
+    chart.subscribeCrosshairMove(param => {
+        if (!param || !param.time || !param.seriesData) {
+            const lastBar = formattedData[formattedData.length - 1];
+            const lastVol = volumeData[volumeData.length - 1]?.value;
+            updateLegend(lastBar, lastVol);
+            return;
+        }
+        const bar = param.seriesData.get(candleSeries);
+        const vol = param.seriesData.get(volumeSeries)?.value;
+        if (bar) updateLegend(bar, vol);
+    });
+
+    chart.timeScale().fitContent();
+
+    // Responsive resize
+    const resizeObserver = new ResizeObserver(entries => {
+        if (entries[0] && entries[0].contentRect) {
+            chart.applyOptions({
+                width: entries[0].contentRect.width,
+            });
+        }
+    });
+    resizeObserver.observe(container);
+});
+</script>
+@endpush
 @endsection

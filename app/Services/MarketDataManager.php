@@ -280,7 +280,7 @@ class MarketDataManager
             $dbCandles = [];
             if ($stock) {
                 $records = HistoricalPrice::where('stock_id', $stock->id)
-                    ->where('timeframe', '1D')
+                    ->whereIn('timeframe', ['1d', '1D'])
                     ->orderBy('date', 'asc')
                     ->get();
 
