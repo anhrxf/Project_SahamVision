@@ -51,6 +51,9 @@
             --market-up: #089981;
             --market-down: #F23645;
             --market-neutral: #787B86;
+            --shadow-hover-primary: 0 4px 14px -1px rgba(41, 98, 255, 0.35);
+            --shadow-hover-secondary: 0 4px 12px -2px rgba(0, 0, 0, 0.08);
+            --shadow-hover-danger: 0 4px 14px -1px rgba(242, 54, 69, 0.35);
         }
 
         .dark {
@@ -65,6 +68,9 @@
             --market-up: #089981;
             --market-down: #F23645;
             --market-neutral: #787B86;
+            --shadow-hover-primary: 0 4px 16px -1px rgba(41, 98, 255, 0.5);
+            --shadow-hover-secondary: 0 4px 14px -2px rgba(0, 0, 0, 0.45);
+            --shadow-hover-danger: 0 4px 16px -1px rgba(242, 54, 69, 0.45);
         }
 
         body {
@@ -123,7 +129,7 @@
             user-select: none;
             text-decoration: none;
             white-space: nowrap;
-            transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, filter 150ms ease;
+            transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, filter 150ms ease, box-shadow 150ms ease;
         }
 
         .btn:active:not(:disabled) {
@@ -174,6 +180,7 @@
             .btn-primary:hover:not(:disabled) {
                 background-color: var(--accent-hover);
                 border-color: var(--accent-hover);
+                box-shadow: var(--shadow-hover-primary);
             }
         }
         .btn-primary:active:not(:disabled) {
@@ -189,10 +196,12 @@
             .btn-secondary:hover:not(:disabled) {
                 filter: brightness(1.08);
                 border-color: var(--text-secondary);
+                box-shadow: var(--shadow-hover-secondary);
             }
             .dark .btn-secondary:hover:not(:disabled) {
                 filter: brightness(1.15);
                 border-color: var(--text-secondary);
+                box-shadow: var(--shadow-hover-secondary);
             }
         }
         .btn-secondary:active:not(:disabled) {
@@ -207,6 +216,7 @@
         @media (hover: hover) {
             .btn-danger:hover:not(:disabled) {
                 filter: brightness(1.08);
+                box-shadow: var(--shadow-hover-danger);
             }
         }
         .btn-danger:active:not(:disabled) {
@@ -222,6 +232,7 @@
             .btn-ghost:hover:not(:disabled) {
                 color: var(--text-primary);
                 background-color: var(--bg-panel);
+                box-shadow: var(--shadow-hover-secondary);
             }
         }
         .btn-ghost:active:not(:disabled) {
@@ -238,12 +249,13 @@
             color: var(--text-secondary);
             border: 1px solid transparent;
             cursor: pointer;
-            transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, filter 150ms ease;
+            transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, filter 150ms ease, box-shadow 150ms ease;
         }
         @media (hover: hover) {
             .btn-icon:hover:not(:disabled) {
                 color: var(--text-primary);
                 background-color: var(--bg-panel);
+                box-shadow: var(--shadow-hover-secondary);
             }
         }
         .btn-icon:active:not(:disabled) {
@@ -276,13 +288,14 @@
             user-select: none;
             text-decoration: none;
             white-space: nowrap;
-            transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, filter 150ms ease;
+            transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, filter 150ms ease, box-shadow 150ms ease;
         }
         @media (hover: hover) {
             .pill:hover:not(:disabled) {
                 color: var(--text-primary);
                 border-color: var(--text-secondary);
                 filter: brightness(1.08);
+                box-shadow: var(--shadow-hover-secondary);
             }
         }
         .pill:active:not(:disabled) {
@@ -304,6 +317,7 @@
             .pill-active:hover:not(:disabled) {
                 background-color: var(--accent-hover);
                 border-color: var(--accent-hover);
+                box-shadow: var(--shadow-hover-primary);
             }
         }
         .pill-inactive {
@@ -429,44 +443,46 @@
 </head>
 <body class="min-h-screen flex flex-col bg-main text-main antialiased selection:bg-brand selection:text-white" x-data="themeManager()">
 
-    <!-- Ticker Bar Atas: data dari config/market.php -->
-    <div class="bg-panel border-b border-theme px-3 py-1 text-xs flex items-center justify-between overflow-x-auto whitespace-nowrap">
-        <div class="flex items-center gap-3 text-[11px]">
-            <div class="flex items-center gap-1.5 font-semibold {{ $marketOpen ? 'text-up' : 'text-muted' }}">
-                <span class="h-1.5 w-1.5 rounded-full {{ $marketOpen ? 'bg-up' : 'bg-muted' }}"></span>
-                <span class="tracking-wide uppercase text-[10px]">
-                    @if($marketOpen)
-                        SESI BERLANGSUNG
-                    @else
-                        PENUTUPAN 16 OKT 2026 - PASAR TUTUP
-                    @endif
-                </span>
+    <!-- Pinned Top Header Container (Ticker Bar + Navbar) -->
+    <div class="sticky top-0 z-40 bg-surface/95 backdrop-blur-md border-b border-theme shadow-sm">
+        <!-- Ticker Bar Atas: data dari config/market.php -->
+        <div class="bg-panel border-b border-theme px-3 py-1 text-xs flex items-center justify-between overflow-x-auto whitespace-nowrap">
+            <div class="flex items-center gap-3 text-[11px]">
+                <div class="flex items-center gap-1.5 font-semibold {{ $marketOpen ? 'text-up' : 'text-muted' }}">
+                    <span class="h-1.5 w-1.5 rounded-full {{ $marketOpen ? 'bg-up' : 'bg-muted' }}"></span>
+                    <span class="tracking-wide uppercase text-[10px]">
+                        @if($marketOpen)
+                            SESI BERLANGSUNG
+                        @else
+                            PENUTUPAN 16 OKT 2026 - PASAR TUTUP
+                        @endif
+                    </span>
+                </div>
+                <span class="text-muted">|</span>
+                <span class="text-muted tabular-nums">{{ $marketAsOf }}</span>
+                <span class="text-muted">|</span>
+                <div class="flex items-center gap-4 text-[11px] tabular-nums">
+                    @foreach($marketTicker as $t)
+                        @php
+                            $cls = $t['pct'] > 0 ? 'text-up' : ($t['pct'] < 0 ? 'text-down' : 'text-muted');
+                            $sign = $t['pct'] > 0 ? '+' : '';
+                            $pctFmt = $t['pct'] != 0 ? " ({$sign}" . number_format($t['pct'], 2) . '%' . ")" : '';
+                        @endphp
+                        <span>{{ $t['label'] }}: <strong class="{{ $cls }}">{{ $t['price'] }}{{ $pctFmt }}</strong>@if(!$t['verified'])<span class="text-[9px] text-muted ml-0.5">*</span>@endif</span>
+                    @endforeach
+                </div>
             </div>
-            <span class="text-muted">|</span>
-            <span class="text-muted tabular-nums">{{ $marketAsOf }}</span>
-            <span class="text-muted">|</span>
-            <div class="flex items-center gap-4 text-[11px] tabular-nums">
-                @foreach($marketTicker as $t)
-                    @php
-                        $cls = $t['pct'] > 0 ? 'text-up' : ($t['pct'] < 0 ? 'text-down' : 'text-muted');
-                        $sign = $t['pct'] > 0 ? '+' : '';
-                        $pctFmt = $t['pct'] != 0 ? " ({$sign}" . number_format($t['pct'], 2) . '%' . ")" : '';
-                    @endphp
-                    <span>{{ $t['label'] }}: <strong class="{{ $cls }}">{{ $t['price'] }}{{ $pctFmt }}</strong>@if(!$t['verified'])<span class="text-[9px] text-muted ml-0.5">*</span>@endif</span>
-                @endforeach
+
+            <div class="hidden md:flex items-center gap-2 text-[11px] text-muted tabular-nums">
+                <span>Asing: <strong class="{{ $ihsg['foreign_flow_value'] >= 0 ? 'text-up' : 'text-down' }}">{{ $ihsg['foreign_flow_display'] }}</strong></span>
+                <span class="text-muted">|</span>
+                <span class="text-[10px] text-muted italic">Simulasi &mdash; bukan rekomendasi investasi</span>
             </div>
         </div>
 
-        <div class="hidden md:flex items-center gap-2 text-[11px] text-muted tabular-nums">
-            <span>Asing: <strong class="{{ $ihsg['foreign_flow_value'] >= 0 ? 'text-up' : 'text-down' }}">{{ $ihsg['foreign_flow_display'] }}</strong></span>
-            <span class="text-muted">|</span>
-            <span class="text-[10px] text-muted italic">Simulasi &mdash; bukan rekomendasi investasi</span>
-        </div>
-    </div>
-
-    <!-- Thin Top Navbar (Stockbit & TradingView Style) -->
-    <header class="sticky top-0 z-40 bg-surface/95 backdrop-blur-md border-b border-theme">
-        <div class="max-w-[1560px] mx-auto px-3 sm:px-4 h-12 flex items-center justify-between">
+        <!-- Thin Top Navbar (Stockbit & TradingView Style) -->
+        <header class="bg-transparent">
+            <div class="max-w-[1560px] mx-auto px-3 sm:px-4 h-12 flex items-center justify-between">
             
             <!-- Left: Logo, Market Switcher & Search Box with Suggestions -->
             <div class="flex items-center gap-4 sm:gap-6">
@@ -720,6 +736,7 @@
             </div>
         </div>
     </header>
+    </div>
 
     <!-- Global Feedback Alert Toasts -->
     @if(session('success'))

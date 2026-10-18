@@ -362,10 +362,10 @@
                                       x-text="(stk.change_percent >= 0 ? '+' : '') + Number(stk.change_percent).toFixed(2) + '%'"></span>
                             </template>
                             <template x-if="moverTab === 'volume'">
-                                <span class="text-[10px] text-muted" x-text="stk.volume_formatted"></span>
+                                <span class="text-[10px] text-muted" x-text="stk.volume_formatted || stk.formatted_volume || formatVolume(stk.volume)"></span>
                             </template>
                             <template x-if="moverTab === 'value'">
-                                <span class="text-[10px] text-muted" x-text="stk.value_formatted"></span>
+                                <span class="text-[10px] text-muted" x-text="stk.value_formatted || stk.formatted_value"></span>
                             </template>
                         </div>
                     </a>
@@ -451,6 +451,10 @@
                     setInterval(() => {
                         this.refreshCurrentCandle();
                     }, 15000);
+
+                    setInterval(() => {
+                        this.fetchMarketMovers();
+                    }, 30000);
                 }
             },
 
@@ -490,7 +494,7 @@
                     const sparkRes = await fetch(`/api/v1/sparklines?symbols=${symbols.join(',')}&range=1M`);
                     const sparkData = await sparkRes.json();
 
-                    const quotesRes = await fetch(`/api/v1/quotes?symbols=${symbols.join(',')}`);
+                    const quotesRes = await fetch(`/api/v1/quotes?symbols=${symbols.join(',')}&live=1`);
                     const quotesData = await quotesRes.json();
 
                     const stockMap = {};
@@ -529,7 +533,7 @@
 
                 const symbols = this.watchlistStocks.map(s => s.symbol).join(',');
                 try {
-                    const res = await fetch(`/api/v1/quotes?symbols=${symbols}`);
+                    const res = await fetch(`/api/v1/quotes?symbols=${symbols}&live=1`);
                     const data = await res.json();
                     const quoteMap = {};
                     const quoteItems = data.data || data.quotes || [];
@@ -572,7 +576,7 @@
 
                 return points.map((p, idx) => {
                     const x = len > 1 ? (idx / (len - 1)) * 58 + 3 : 32;
-                    const y = 21 - ((p - min) / range) * 18;
+                    const y = (max - min) === 0 ? 12 : 21 - ((p - min) / range) * 18;
                     return `${x.toFixed(1)},${y.toFixed(1)}`;
                 }).join(' ');
             },
