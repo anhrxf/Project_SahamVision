@@ -43,7 +43,7 @@ class BackfillGapCommand extends Command
             }
         }
 
-        $query = Stock::where('is_active', true);
+        $query = Stock::where('is_active', true)->where('category', 'idx');
         if (! empty($filterSymbols)) {
             $query->whereIn('symbol', array_unique($filterSymbols));
         } else {

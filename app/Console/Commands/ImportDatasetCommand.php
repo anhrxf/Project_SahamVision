@@ -143,6 +143,8 @@ class ImportDatasetCommand extends Command
                     'name' => $name,
                     'sector' => $sector,
                     'board' => $board,
+                    'category' => 'idx',
+                    'currency' => 'IDR',
                     'listing_date' => $listingDate,
                     'is_active' => true,
                     'current_price' => 0,
@@ -229,6 +231,8 @@ class ImportDatasetCommand extends Command
                 $stock = Stock::create([
                     'symbol' => $sym.'.JK',
                     'name' => $sym,
+                    'category' => 'idx',
+                    'currency' => 'IDR',
                     'is_active' => true,
                     'current_price' => 0,
                     'previous_close' => 0,
