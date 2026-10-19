@@ -16,8 +16,10 @@ class DashboardController extends Controller
 
     public function index()
     {
-        // 1. Ticker kartu atas — hanya saham IDX aktif yang representatif
+        // 1. Ticker kartu atas — hanya saham IDX aktif yang representatif (sinkronisasi realtime Yahoo)
         $tickerSymbols = ['BBCA.JK', 'BBRI.JK', 'BMRI.JK', 'BBNI.JK', 'ASII.JK', 'TLKM.JK'];
+        $this->marketDataManager->getBatchQuotes($tickerSymbols);
+
         $tickers = Stock::whereIn('symbol', $tickerSymbols)
             ->where('is_active', true)
             ->get();

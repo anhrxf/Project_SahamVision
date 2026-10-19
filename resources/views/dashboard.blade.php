@@ -158,9 +158,9 @@
             <div class="divide-y divide-theme/40 max-h-[640px] overflow-y-auto">
                 <template x-for="item in sortedWatchlist" :key="item.symbol">
                     <a :href="'/stocks/' + item.symbol"
-                       class="group flex items-center justify-between px-2.5 py-2 hover:bg-surface-hover transition-colors text-xs tabular-nums block">
+                       class="group flex items-center justify-between px-2.5 py-2 hover:bg-surface-hover transition-colors text-xs tabular-nums">
                         <!-- Sisi Kiri: Bintang, Simbol, Nama -->
-                        <div class="flex items-center gap-1.5 min-w-0 pr-1">
+                        <div class="flex items-center gap-1.5 min-w-0 pr-1 flex-1">
                             <button type="button"
                                     @click.stop.prevent="$store.watchlist.remove(item.symbol)"
                                     class="w-8 h-8 flex items-center justify-center -ml-1 text-accent flex-shrink-0"
@@ -342,9 +342,9 @@
             <div class="divide-y divide-theme/40 max-h-[640px] overflow-y-auto">
                 <template x-for="(stk, idx) in movers" :key="stk.symbol">
                     <a :href="'/stocks/' + stk.symbol"
-                       class="flex items-center justify-between px-2.5 py-2 hover:bg-surface-hover transition-colors text-xs tabular-nums block">
+                       class="flex items-center justify-between px-2.5 py-2 hover:bg-surface-hover transition-colors text-xs tabular-nums">
                         <!-- Nomor Urut, Bintang, Simbol & Nama -->
-                        <div class="flex items-center gap-1.5 min-w-0 pr-1">
+                        <div class="flex items-center gap-1.5 min-w-0 pr-1 flex-1">
                             <span class="w-4 text-center text-[10px] text-muted font-bold flex-shrink-0" x-text="idx + 1"></span>
                             <button type="button"
                                     @click.stop.prevent="$store.watchlist.toggle(stk.symbol)"
@@ -370,7 +370,7 @@
                         </div>
 
                         <!-- Mini Sparkline Row -->
-                        <div class="hidden sm:block flex-shrink-0 px-1">
+                        <div class="flex-shrink-0 px-1">
                             <svg class="w-12 h-5" viewBox="0 0 52 24" fill="none">
                                 <line x1="0" :y1="stk.sparkline_baseline_y || 12" x2="52" :y2="stk.sparkline_baseline_y || 12"
                                       stroke="currentColor" stroke-dasharray="2 2" class="text-theme opacity-50" stroke-width="1" />
@@ -527,7 +527,7 @@
                 }
 
                 try {
-                    const sparkRes = await fetch(`/api/v1/sparklines?symbols=${symbols.join(',')}&range=1D`);
+                    const sparkRes = await fetch(`/api/v1/sparklines?symbols=${symbols.join(',')}&range=1M`);
                     const sparkData = await sparkRes.json();
 
                     const quotesRes = await fetch(`/api/v1/quotes?symbols=${symbols.join(',')}&live=1`);

@@ -22,6 +22,7 @@ class ConfluenceSignalEngine
             $candles = $stock->historicalPrices()->orderBy('date', 'asc')->get()->map(function ($p) {
                 return [
                     'date' => $p->date->format('Y-m-d'),
+                    'time' => $p->date->format('Y-m-d'),
                     'open' => (float) $p->open,
                     'high' => (float) $p->high,
                     'low' => (float) $p->low,
@@ -31,21 +32,58 @@ class ConfluenceSignalEngine
             })->toArray();
         }
 
-        $barCount = count($candles);
-        if ($barCount < 30) {
-            $fallback = $this->fallbackSignal($stock);
-            $fallback['bar_count'] = $barCount;
-            $fallback['bar_count_sufficient'] = false;
-            $fallback['insufficient_reason'] = "Data historis terbatas ({$barCount} bar). Minimal 30 bar diperlukan untuk konfluensi penuh.";
+        if (count($candles) < 30) {
+            try {
+                $fetched = app(StockDataService::class)->getCandlesForApi($stock, '1D');
+                if (count($fetched) >= 30) {
+                    $candles = $fetched;
+                }
+            } catch (\Throwable $e) {
+                // Keep existing candles
+            }
+        }
 
-            return $fallback;
+        $barCount = count($candles);
+
+        // Saham di papan Pemantauan Khusus (suspended/FCA) tidak boleh mendapat sinyal BUY
+        if ($stock->category === 'idx' && $stock->board === 'Pemantauan Khusus') {
+            return $this->suspendedSignal($stock);
+        }
+
+        if ($barCount < 30) {
+            return $this->fallbackSignal($stock, $barCount);
+        }
+
+        // Pastikan candle terakhir tersinkronisasi presisi dengan harga real-time stock saat ini
+        if ($stock->current_price > 0) {
+            $realPrice = (float) $stock->current_price;
+            $lastIdx = count($candles) - 1;
+            if ($lastIdx >= 0) {
+                $lastDate = $candles[$lastIdx]['date'] ?? $candles[$lastIdx]['time'] ?? null;
+                $todayDate = now('Asia/Jakarta')->format('Y-m-d');
+                if ($lastDate && substr((string) $lastDate, 0, 10) < $todayDate) {
+                    $candles[] = [
+                        'date' => $todayDate,
+                        'time' => $todayDate,
+                        'open' => (float) ($stock->previous_close ?: $realPrice),
+                        'high' => max((float) ($stock->day_high ?: $realPrice), $realPrice),
+                        'low' => min((float) ($stock->day_low ?: $realPrice), $realPrice),
+                        'close' => $realPrice,
+                        'volume' => (int) ($stock->volume ?: 1000),
+                    ];
+                } else {
+                    $candles[$lastIdx]['close'] = $realPrice;
+                    $candles[$lastIdx]['high'] = max((float) ($candles[$lastIdx]['high'] ?? $realPrice), $realPrice);
+                    $candles[$lastIdx]['low'] = min((float) ($candles[$lastIdx]['low'] ?? $realPrice), $realPrice);
+                }
+            }
         }
 
         $closes = array_column($candles, 'close');
         $highs = array_column($candles, 'high');
         $lows = array_column($candles, 'low');
         $volumes = array_column($candles, 'volume');
-        $currentPrice = (float) end($closes);
+        $currentPrice = $stock->current_price > 0 ? (float) $stock->current_price : (float) end($closes);
 
         // 1. Moving Averages
         $ema20 = $this->ta->calculateEMA($closes, 20);
@@ -91,8 +129,15 @@ class ConfluenceSignalEngine
         $bearishPoints = 0;
         $factors = [];
 
-        // Factor 1: Trend Alignment (Max 25 pts)
-        if ($currentPrice > $currEma200 && $currEma50 > $currEma200) {
+        // Check patterns & divergences first to inform momentum interpretation
+        $hasBullishReversal = ! empty(array_filter($patterns, fn ($p) => ($p['sentiment'] ?? '') === 'BULLISH'));
+        $hasBullishDivergence = ! empty(array_filter($divergences, fn ($d) => ($d['sentiment'] ?? '') === 'STRONG_BULLISH'));
+        $hasBearishDivergence = ! empty(array_filter($divergences, fn ($d) => ($d['sentiment'] ?? '') === 'STRONG_BEARISH'));
+        $isPrimaryUptrend = ($currEma200 > 0 && $currentPrice > $currEma200 && $currEma50 > $currEma200);
+        $isPrimaryDowntrend = ($currEma200 > 0 && $currentPrice < $currEma200 && $currEma50 < $currEma200);
+
+        // Factor 1: Trend Alignment (Max 30 pts)
+        if ($isPrimaryUptrend) {
             $bullishPoints += 15;
             $factors[] = [
                 'name' => 'Golden Trend (Price > EMA 200 & EMA 50 > EMA 200)',
@@ -101,13 +146,13 @@ class ConfluenceSignalEngine
                 'badge' => '+15 Pts',
                 'detail' => 'Tren mayoritas institusional berada dalam fase uptrend yang sehat.',
             ];
-        } elseif ($currentPrice < $currEma200 && $currEma50 < $currEma200) {
-            $bearishPoints += 15;
+        } elseif ($isPrimaryDowntrend) {
+            $bearishPoints += 18;
             $factors[] = [
                 'name' => 'Death Trend (Price < EMA 200 & EMA 50 < EMA 200)',
                 'category' => 'Trend',
                 'impact' => 'BEARISH',
-                'badge' => '+15 Pts',
+                'badge' => '+18 Pts',
                 'detail' => 'Tekanan jual jangka panjang mendominasi di bawah EMA 200.',
             ];
         }
@@ -122,35 +167,69 @@ class ConfluenceSignalEngine
                 'detail' => 'Momentum akselerasi jangka pendek sangat agresif.',
             ];
         } elseif ($currentPrice < $currEma20 && $currEma20 < $currEma50) {
-            $bearishPoints += 10;
+            $bearishPoints += 12;
             $factors[] = [
                 'name' => 'Short-Term Weakness (Price < EMA 20 < EMA 50)',
                 'category' => 'Trend',
                 'impact' => 'BEARISH',
-                'badge' => '+10 Pts',
-                'detail' => 'Momentum harga melemah di bawah EMA pendek.',
+                'badge' => '+12 Pts',
+                'detail' => 'Momentum harga melemah di bawah EMA pendek (fase distribusi/penurunan).',
+            ];
+        }
+
+        // Additional trend confirmation: Price relative to EMA 50
+        if ($currentPrice < $currEma50) {
+            $bearishPoints += 8;
+            $factors[] = [
+                'name' => 'Price below EMA 50 (Intermediate Downtrend)',
+                'category' => 'Trend',
+                'impact' => 'BEARISH',
+                'badge' => '+8 Pts',
+                'detail' => 'Harga berada di bawah rata-rata pergerakan 50 hari.',
+            ];
+        } elseif ($currentPrice > $currEma50) {
+            $bullishPoints += 8;
+            $factors[] = [
+                'name' => 'Price above EMA 50 (Intermediate Uptrend)',
+                'category' => 'Trend',
+                'impact' => 'BULLISH',
+                'badge' => '+8 Pts',
+                'detail' => 'Harga bertahan kokoh di atas rata-rata pergerakan 50 hari.',
             ];
         }
 
         // Factor 2: Momentum & Cycle (Max 25 pts)
-        if ($currRsi >= 40 && $currRsi <= 60 && $macd['current_histogram'] > 0) {
+        if ($currRsi >= 45 && $currRsi <= 65 && $macd['current_histogram'] > 0) {
             $bullishPoints += 10;
             $factors[] = [
-                'name' => 'RSI Bullish Zone (40-60) & MACD Expansion',
+                'name' => 'RSI Bullish Zone (45-65) & MACD Expansion',
                 'category' => 'Momentum',
                 'impact' => 'BULLISH',
                 'badge' => '+10 Pts',
-                'detail' => 'RSI memiliki ruang kenaikan luas sebelum overbought dan MACD histogram bertumbuh.',
+                'detail' => 'RSI berada di zona ekspansi sehat dan MACD histogram bertumbuh positif.',
             ];
         } elseif ($currRsi <= 35) {
-            $bullishPoints += 12;
-            $factors[] = [
-                'name' => 'RSI Oversold Extreme (<35)',
-                'category' => 'Momentum',
-                'impact' => 'BULLISH',
-                'badge' => '+12 Pts',
-                'detail' => 'Tekanan jual sudah jenuh (oversold), probabilitas rebound tajam sangat tinggi.',
-            ];
+            // Oversold is ONLY bullish if there is a reversal confirmation or pullback in uptrend
+            if ($hasBullishDivergence || $hasBullishReversal || $isPrimaryUptrend) {
+                $bullishPoints += 10;
+                $factors[] = [
+                    'name' => 'RSI Oversold Rebound Confirmation (<35)',
+                    'category' => 'Momentum',
+                    'impact' => 'BULLISH',
+                    'badge' => '+10 Pts',
+                    'detail' => 'Kondisi jenuh jual (oversold) terkonfirmasi oleh pola pembalikan arah / divergensi.',
+                ];
+            } else {
+                // In strong downtrend without reversal pattern, oversold is severe bearish momentum (falling knife)
+                $bearishPoints += 12;
+                $factors[] = [
+                    'name' => 'RSI Oversold Breakdown (<35)',
+                    'category' => 'Momentum',
+                    'impact' => 'BEARISH',
+                    'badge' => '+12 Pts',
+                    'detail' => 'Tekanan jual sangat masif tanpa adanya pola pembalikan arah (risiko falling knife).',
+                ];
+            }
         } elseif ($currRsi >= 75) {
             $bearishPoints += 12;
             $factors[] = [
@@ -169,7 +248,7 @@ class ConfluenceSignalEngine
                 'category' => 'Momentum',
                 'impact' => 'BULLISH',
                 'badge' => '+8 Pts',
-                'detail' => 'MACD Line memotong Signal Line ke atas (konfirmasi pembalikan arah).',
+                'detail' => 'MACD Line memotong Signal Line ke atas (konfirmasi akselerasi momentum).',
             ];
         } elseif ($macd['is_bearish_cross']) {
             $bearishPoints += 8;
@@ -183,14 +262,16 @@ class ConfluenceSignalEngine
         }
 
         if ($stoch['is_oversold'] && $stoch['is_bullish_cross']) {
-            $bullishPoints += 5;
-            $factors[] = [
-                'name' => 'Stochastic Oversold Golden Cross (%K > %D)',
-                'category' => 'Momentum',
-                'impact' => 'BULLISH',
-                'badge' => '+5 Pts',
-                'detail' => 'Siklus oscilator mengkonfirmasi titik waktu entry optimal.',
-            ];
+            if ($hasBullishDivergence || $hasBullishReversal || $isPrimaryUptrend || $currentPrice > $currEma50) {
+                $bullishPoints += 5;
+                $factors[] = [
+                    'name' => 'Stochastic Oversold Golden Cross (%K > %D)',
+                    'category' => 'Momentum',
+                    'impact' => 'BULLISH',
+                    'badge' => '+5 Pts',
+                    'detail' => 'Siklus oscilator mengkonfirmasi titik waktu entry optimal saat pantulan.',
+                ];
+            }
         }
 
         // Factor 3: Volume & Bandarmologi (Max 25 pts)
@@ -248,23 +329,45 @@ class ConfluenceSignalEngine
         }
 
         if ($bb['is_touching_lower']) {
-            $bullishPoints += 10;
-            $factors[] = [
-                'name' => 'Bollinger Lower Band Support Rebound',
-                'category' => 'Volatility',
-                'impact' => 'BULLISH',
-                'badge' => '+10 Pts',
-                'detail' => 'Harga menyentuh batas bawah standar deviasi 2 dan memantul ke atas.',
-            ];
+            if ($hasBullishDivergence || $hasBullishReversal || $isPrimaryUptrend) {
+                $bullishPoints += 8;
+                $factors[] = [
+                    'name' => 'Bollinger Lower Band Support Rebound',
+                    'category' => 'Volatility',
+                    'impact' => 'BULLISH',
+                    'badge' => '+8 Pts',
+                    'detail' => 'Harga menyentuh batas bawah standar deviasi 2 dan mengonfirmasi pantulan.',
+                ];
+            } else {
+                $bearishPoints += 8;
+                $factors[] = [
+                    'name' => 'Bollinger Lower Band Breakdown',
+                    'category' => 'Volatility',
+                    'impact' => 'BEARISH',
+                    'badge' => '+8 Pts',
+                    'detail' => 'Harga menembus pita bawah Bollinger menandakan tekanan jual yang kuat (band walking).',
+                ];
+            }
         } elseif ($bb['is_touching_upper']) {
-            $bearishPoints += 10;
-            $factors[] = [
-                'name' => 'Bollinger Upper Band Resistance Test',
-                'category' => 'Volatility',
-                'impact' => 'BEARISH',
-                'badge' => '+10 Pts',
-                'detail' => 'Harga menguji batas atas pita Bollinger, potensi tertahan resistance.',
-            ];
+            if ($currentPrice > $currEma50 && $macd['current_histogram'] > 0) {
+                $bullishPoints += 6;
+                $factors[] = [
+                    'name' => 'Bollinger Upper Band Expansion (Breakout)',
+                    'category' => 'Volatility',
+                    'impact' => 'BULLISH',
+                    'badge' => '+6 Pts',
+                    'detail' => 'Ekspansi volatilitas menembus pita atas diiringi tren bullish yang solid.',
+                ];
+            } else {
+                $bearishPoints += 8;
+                $factors[] = [
+                    'name' => 'Bollinger Upper Band Resistance Test',
+                    'category' => 'Volatility',
+                    'impact' => 'BEARISH',
+                    'badge' => '+8 Pts',
+                    'detail' => 'Harga menguji batas atas pita Bollinger, potensi tertahan resistance.',
+                ];
+            }
         }
 
         // Factor 5: Candlestick & Divergences (Max 15 pts)
@@ -313,27 +416,45 @@ class ConfluenceSignalEngine
         }
 
         // Determine direction and compute genuine confluence score
-        $isBullish = $bullishPoints >= $bearishPoints;
+        $isBullish = $bullishPoints > $bearishPoints;
         $dominantPoints = $isBullish ? $bullishPoints : $bearishPoints;
         $opposingPoints = $isBullish ? $bearishPoints : $bullishPoints;
-        $netMargin = $dominantPoints - $opposingPoints;
+        $netMargin = max(0, $dominantPoints - $opposingPoints);
         $netScore = (int) ($dominantPoints * 0.6 + $netMargin * 0.4);
-        $confidence = min(96, max(52, 50 + (int) ($netScore * 0.45)));
+        $confidence = min(96, max(50, 50 + (int) ($netScore * 0.45)));
 
-        // Death Trend override: price below EMA 200 AND EMA 50 below EMA 200 cannot be BUY/STRONG BUY
-        $isDeathTrend = $currentPrice < $currEma200 && $currEma50 < $currEma200 && $currEma200 > 0;
-        if ($isDeathTrend && $isBullish) {
-            $isBullish = false;
-            $confidence = min($confidence, 65);
+        // Strict Institutional Protection for IDX (long-only):
+        $category = $stock->category ?? 'idx';
+        $isLongOnly = config("trading.categories.{$category}", 'long_only') === 'long_only';
+
+        if ($isLongOnly) {
+            // 1. Penny stock guard (<= 50)
+            if ($currentPrice <= 50) {
+                $isBullish = false;
+                $confidence = min($confidence, 60);
+            }
+
+            // 2. Death Trend guard (Price < EMA 200 & EMA 50 < EMA 200)
+            if ($isPrimaryDowntrend) {
+                $isBullish = false;
+                $confidence = min($confidence, 65);
+            }
+
+            // 3. Medium-Term Downtrend guard (Price < EMA 50 & Price < EMA 20)
+            // Cannot be BUY unless confirmed bottom reversal with divergence
+            if ($currentPrice < $currEma50 && $currentPrice < $currEma20 && ! ($hasBullishDivergence && $hasBullishReversal)) {
+                $isBullish = false;
+                $confidence = min($confidence, 65);
+            }
         }
 
         // Filter factors to match signal sentiment
         $bullishImpacts = ['BULLISH', 'STRONG_BULLISH'];
         $bearishImpacts = ['BEARISH', 'STRONG_BEARISH'];
         if ($isBullish) {
-            $filteredFactors = array_values(array_filter($factors, fn($f) => in_array($f['impact'], $bullishImpacts) || $f['impact'] === 'NEUTRAL'));
+            $filteredFactors = array_values(array_filter($factors, fn ($f) => in_array($f['impact'], $bullishImpacts) || $f['impact'] === 'NEUTRAL'));
         } else {
-            $filteredFactors = array_values(array_filter($factors, fn($f) => in_array($f['impact'], $bearishImpacts) || $f['impact'] === 'NEUTRAL'));
+            $filteredFactors = array_values(array_filter($factors, fn ($f) => in_array($f['impact'], $bearishImpacts) || $f['impact'] === 'NEUTRAL'));
         }
         if (empty($filteredFactors)) {
             $filteredFactors = $factors;
@@ -561,57 +682,93 @@ class ConfluenceSignalEngine
         ];
     }
 
-    protected function fallbackSignal(Stock $stock): array
+    public function analyzeStock(Stock $stock, array $candles = []): array
     {
-        $price = $stock->current_price ?: 1000;
+        return $this->analyze($stock, $candles);
+    }
+
+    protected function suspendedSignal(Stock $stock): array
+    {
+        $price = (float) ($stock->current_price ?: 1000);
+        $stop = self::stepBeiFractions(self::roundToBei($price), -4);
+
+        return [
+            'signal_type' => 'AVOID',
+            'confidence_score' => 30,
+            'entry_price' => null,
+            'stop_loss' => $stop,
+            'take_profit_1' => null,
+            'take_profit_2' => null,
+            'take_profit_3' => null,
+            'risk_reward_ratio' => 0.0,
+            'confluence_factors' => [
+                [
+                    'name' => 'Papan Pemantauan Khusus',
+                    'category' => 'Regulatory',
+                    'impact' => 'BEARISH',
+                    'badge' => 'Suspend',
+                    'detail' => 'Saham berada di papan Pemantauan Khusus BEI. Risiko delisting atau suspensi tinggi.',
+                ],
+            ],
+            'notes' => 'Saham di papan Pemantauan Khusus (FCA/Suspend). Tidak layak investasi. Risiko delisting tinggi. Bukan rekomendasi investasi.',
+            'indicators' => [],
+            'bar_count' => 0,
+            'bar_count_sufficient' => false,
+            'insufficient_reason' => 'Saham di papan Pemantauan Khusus tidak dianalisis untuk sinyal beli.',
+        ];
+    }
+
+    protected function fallbackSignal(Stock $stock, int $barCount = 0): array
+    {
+        $price = (float) ($stock->current_price ?: 1000);
         $category = $stock->category ?? 'idx';
         $isLongOnly = config("trading.categories.{$category}", 'long_only') === 'long_only';
 
         if ($isLongOnly) {
             $lastPrice = self::roundToBei($price);
-            $entry = $lastPrice;
-            $stop = self::stepBeiFractions($entry, -4);
-            $tp1 = self::stepBeiFractions($lastPrice, 4);
-            $tp2 = self::stepBeiFractions($tp1, 4);
-            $tp3 = self::stepBeiFractions($tp2, 4);
-            $risk = max(1, $entry - $stop);
-            $rrr = round(($tp2 - $entry) / $risk, 2);
+            $stop = self::stepBeiFractions($lastPrice, -4);
 
             return [
-                'signal_type' => 'BUY',
-                'confidence_score' => 75,
-                'entry_price' => $entry,
+                'signal_type' => 'NEUTRAL',
+                'confidence_score' => 45,
+                'entry_price' => null,
                 'stop_loss' => $stop,
-                'take_profit_1' => $tp1,
-                'take_profit_2' => $tp2,
-                'take_profit_3' => $tp3,
-                'risk_reward_ratio' => $rrr,
+                'take_profit_1' => null,
+                'take_profit_2' => null,
+                'take_profit_3' => null,
+                'risk_reward_ratio' => 0.0,
                 'confluence_factors' => [
                     [
-                        'name' => 'Data Baseline Saham',
-                        'category' => 'Confluence',
-                        'impact' => 'BULLISH',
-                        'badge' => '+10 Pts',
-                        'detail' => 'Kondisi pasar mengindikasikan potensi akumulasi terukur.',
+                        'name' => 'Data Historis Terbatas',
+                        'category' => 'Data Quality',
+                        'impact' => 'NEUTRAL',
+                        'badge' => '0 Pts',
+                        'detail' => 'Jumlah bar data historis belum memenuhi syarat konfirmasi konfluensi (minimal 30 bar).',
                     ],
                 ],
-                'notes' => 'Setup beli terukur berbasis fraksi BEI (Skor Konfluensi: 75/100). Bukan rekomendasi investasi.',
+                'notes' => 'Data historis belum mencukupi untuk konfirmasi sinyal beli (Skor Konfluensi: 45/100). Status: PANTAU (Belum ada setup beli). Bukan rekomendasi investasi.',
                 'indicators' => [],
+                'bar_count' => $barCount,
+                'bar_count_sufficient' => false,
+                'insufficient_reason' => "Data historis tidak mencukupi ({$barCount} bar). Minimal 30 bar diperlukan untuk konfluensi penuh.",
             ];
         }
 
         return [
-            'signal_type' => 'BUY',
-            'confidence_score' => 75,
-            'entry_price' => $price,
-            'stop_loss' => round($price * 0.99, 4),
-            'take_profit_1' => round($price * 1.01, 4),
-            'take_profit_2' => round($price * 1.02, 4),
-            'take_profit_3' => round($price * 1.035, 4),
-            'risk_reward_ratio' => 2.0,
+            'signal_type' => 'NEUTRAL',
+            'confidence_score' => 45,
+            'entry_price' => null,
+            'stop_loss' => null,
+            'take_profit_1' => null,
+            'take_profit_2' => null,
+            'take_profit_3' => null,
+            'risk_reward_ratio' => 0.0,
             'confluence_factors' => [],
-            'notes' => 'Baseline pasar forex (Skor Konfluensi: 75/100). Bukan rekomendasi investasi.',
+            'notes' => 'Data historis belum mencukupi untuk sinyal forex/komoditas (Skor Konfluensi: 45/100). Bukan rekomendasi investasi.',
             'indicators' => [],
+            'bar_count' => $barCount,
+            'bar_count_sufficient' => false,
+            'insufficient_reason' => "Data historis tidak mencukupi ({$barCount} bar). Minimal 30 bar.",
         ];
     }
 }

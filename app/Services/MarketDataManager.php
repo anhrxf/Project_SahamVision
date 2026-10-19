@@ -472,8 +472,37 @@ class MarketDataManager
                 }
             }
 
-            // Jika titik kurang dari 5, fallback ke 5 titik dari open, high, low, close hari itu
-            if (count($points) < 5 && ! empty($quote['price']) && $quote['price'] > 0) {
+            // Jika titik kurang dari 5 (misal pasar tutup atau data intraday kosong), fallback ke HistoricalPrice 22 hari
+            if (count($points) < 5) {
+                $stock = Stock::where('symbol', $clean)
+                    ->orWhere('symbol', $clean.'.JK')
+                    ->orWhere('provider_symbol', $clean)
+                    ->first();
+
+                if ($stock) {
+                    $histPrices = HistoricalPrice::where('stock_id', $stock->id)
+                        ->orderBy('date', 'desc')
+                        ->limit(22)
+                        ->get(['date', 'close'])
+                        ->reverse()
+                        ->values();
+
+                    if ($histPrices->isNotEmpty()) {
+                        $points = [];
+                        foreach ($histPrices as $hp) {
+                            $ts = is_numeric($hp->date) ? (int) $hp->date : strtotime((string) $hp->date);
+                            $points[] = [
+                                'time' => $ts,
+                                'price' => (float) $hp->close,
+                            ];
+                        }
+                        $source = 'db';
+                    }
+                }
+            }
+
+            // Jika masih kurang dari 2 titik tapi ada quote, fallback ke 5 titik dari open, high, low, close hari itu
+            if (count($points) < 2 && ! empty($quote['price']) && $quote['price'] > 0) {
                 $open = (float) ($quote['open'] ?: $quote['price']);
                 $high = (float) ($quote['high'] ?: $quote['price']);
                 $low = (float) ($quote['low'] ?: $quote['price']);
@@ -491,6 +520,9 @@ class MarketDataManager
             }
 
             $numericPoints = array_values(array_map(fn ($p) => (float) $p['price'], $points));
+            if (! empty($numericPoints) && ! empty($quote['price']) && (float) $quote['price'] > 0) {
+                $numericPoints[count($numericPoints) - 1] = (float) $quote['price'];
+            }
             $lastPrice = ! empty($numericPoints) ? end($numericPoints) : $prevClose;
             $isPositive = $prevClose > 0 ? ($lastPrice >= $prevClose) : true;
 
@@ -703,14 +735,39 @@ class MarketDataManager
                     default => $query->orderByDesc('change_percent'),
                 };
 
-                $stocks = $query->limit(150)->get();
+                $stocks = $query->limit(100)->get();
+
+                // Ambil batch quote live dari Yahoo Finance untuk kandidat teratas (maksimal 30)
+                $candidateSymbols = $stocks->take(30)->pluck('symbol')->toArray();
+                $liveQuotes = [];
+                if (! empty($candidateSymbols)) {
+                    $liveQuotes = $this->yahoo->getBatchQuotes($candidateSymbols, 30);
+                }
+
                 foreach ($stocks as $s) {
-                    $c = (float) $s->current_price;
-                    $p = (float) $s->previous_close ?: $c;
-                    $chg = round($c - $p, 2);
-                    $pct = (float) $s->change_percent ?: ($p > 0 ? round(($chg / $p) * 100, 2) : 0);
-                    $vol = (int) $s->volume;
-                    $val = $vol * $c;
+                    $sym = $s->clean_symbol;
+                    $fullSym = $s->symbol;
+                    $q = $liveQuotes[$sym] ?? $liveQuotes[$fullSym] ?? $liveQuotes[$sym.'.JK'] ?? null;
+
+                    if ($q && ! empty($q['price']) && (float) $q['price'] > 0) {
+                        $c = (float) $q['price'];
+                        $p = (float) ($q['prev_close'] ?: $c);
+                        $chg = (float) ($q['change'] ?? round($c - $p, 2));
+                        $pct = (float) ($q['pct'] ?? ($p > 0 ? round(($chg / $p) * 100, 2) : 0));
+                        $vol = (int) ($q['volume'] ?? $s->volume);
+                        $val = $vol * $c;
+                        $itemSource = 'yahoo';
+                        $source = 'yahoo';
+                        $this->updateStockCache($sym, $q, 'yahoo');
+                    } else {
+                        $c = (float) $s->current_price;
+                        $p = (float) $s->previous_close ?: $c;
+                        $chg = round($c - $p, 2);
+                        $pct = (float) $s->change_percent ?: ($p > 0 ? round(($chg / $p) * 100, 2) : 0);
+                        $vol = (int) $s->volume;
+                        $val = $vol * $c;
+                        $itemSource = $s->data_source ?? 'db';
+                    }
 
                     $candidates[] = [
                         'symbol' => $s->clean_symbol,
@@ -725,9 +782,20 @@ class MarketDataManager
                         'day_open' => (float) ($s->previous_close ?: $c),
                         'day_high' => (float) ($s->day_high ?: $c),
                         'day_low' => (float) ($s->day_low ?: $c),
-                        'source' => 'db',
+                        'source' => $itemSource,
                     ];
                 }
+            }
+
+            // Terapkan filter ketat sesuai tipe
+            if ($type === 'gainers') {
+                $candidates = array_filter($candidates, fn ($c) => $c['pct'] > 0);
+            } elseif ($type === 'losers') {
+                $candidates = array_filter($candidates, fn ($c) => $c['pct'] < 0);
+            } elseif ($type === 'volume') {
+                $candidates = array_filter($candidates, fn ($c) => $c['volume'] > 0);
+            } elseif ($type === 'value') {
+                $candidates = array_filter($candidates, fn ($c) => $c['volume'] > 0 && $c['value'] > 0);
             }
 
             // Terapkan filter tambahan
@@ -754,7 +822,7 @@ class MarketDataManager
 
             $sliced = array_slice($candidates, 0, $limit);
 
-            // Tambahkan kalkulasi ARA / ARB IDX dan mini sparkline points
+            // Tambahkan kalkulasi ARA / ARB IDX dan mini sparkline yang mencerminkan real chart
             $results = [];
             foreach ($sliced as $item) {
                 $p = (float) $item['price'];
@@ -798,27 +866,14 @@ class MarketDataManager
                 $item['is_arb'] = $isArb;
                 $item['flag_ara_arb'] = $isAra ? 'ARA' : ($isArb ? 'ARB' : null);
 
-                // Buat 5 titik mini sparkline dari open, high, low, close
-                $openVal = (float) ($item['day_open'] ?? ($item['prev_close'] ?? $p));
-                $highVal = (float) ($item['day_high'] ?? max($openVal, $p));
-                $lowVal = (float) ($item['day_low'] ?? min($openVal, $p));
-                $prevClose = (float) ($item['prev_close'] ?? $openVal);
+                // Ambil kurva sparkline riil 1M yang sesuai dengan grafik sebenarnya
+                $sparkEnvelope = $this->getSparkline($item['symbol'], '1M');
+                $sData = $sparkEnvelope['data'] ?? [];
+                $item['sparkline_svg'] = $sData['svg_points'] ?? '2,12 50,12';
+                $item['sparkline_baseline_y'] = $sData['baseline_y'] ?? 12.0;
+                $item['sparkline_points'] = $sData['points'] ?? [];
+                $item['sparkline_color'] = $sData['color'] ?? ($item['pct'] >= 0 ? '#089981' : '#F23645');
 
-                $sparkPts = [$openVal, ($openVal + $highVal) / 2, $highVal, ($highVal + $lowVal) / 2, $p];
-                $minS = min(array_merge($sparkPts, [$prevClose]));
-                $maxS = max(array_merge($sparkPts, [$prevClose]));
-                $rangeS = ($maxS - $minS) > 0 ? ($maxS - $minS) : 1;
-                $baseY = round(21 - (($prevClose - $minS) / $rangeS) * 18, 1);
-
-                $svgCoords = [];
-                foreach ($sparkPts as $si => $sv) {
-                    $sx = round(($si / 4) * 48 + 2, 1);
-                    $sy = round(21 - (($sv - $minS) / $rangeS) * 18, 1);
-                    $svgCoords[] = "{$sx},{$sy}";
-                }
-
-                $item['sparkline_svg'] = implode(' ', $svgCoords);
-                $item['sparkline_baseline_y'] = $baseY;
                 $results[] = $item;
             }
 
@@ -923,13 +978,15 @@ class MarketDataManager
         try {
             $stock = Stock::where('symbol', $symbol)
                 ->orWhere('symbol', $symbol.'.JK')
+                ->orWhere('provider_symbol', $symbol)
                 ->first();
 
             if ($stock && $quote['price'] > 0) {
                 $close = (float) $quote['price'];
                 $prev = (float) ($quote['prev_close'] ?: $close);
-                $change = round($close - $prev, 2);
-                $pct = $prev > 0 ? round(($change / $prev) * 100, 2) : 0;
+                $isFxOrSubTen = ($close < 20 && $stock->currency !== 'IDR');
+                $change = round($close - $prev, $isFxOrSubTen ? 4 : 2);
+                $pct = $prev > 0 ? round((($close - $prev) / $prev) * 100, 2) : 0;
 
                 $stock->update([
                     'current_price' => $close,

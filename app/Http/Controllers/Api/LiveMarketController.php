@@ -51,7 +51,7 @@ class LiveMarketController extends Controller
             });
         }
 
-        if ($request->boolean('live') && $symbols) {
+        if (! empty($symbols)) {
             $activeSymbols = (clone $query)->pluck('symbol')->toArray();
             if (! empty($activeSymbols)) {
                 $this->marketManager->getBatchQuotes($activeSymbols);

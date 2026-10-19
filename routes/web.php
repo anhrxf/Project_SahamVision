@@ -18,13 +18,17 @@ Route::get('/stocks/{symbol}', [StockAnalysisController::class, 'show'])->name('
 Route::get('/forex', [ForexController::class, 'index'])->name('forex.index');
 Route::get('/forex/{slug}', [ForexController::class, 'show'])->name('forex.show')->where('slug', '.*');
 Route::get('/signals', [SignalController::class, 'index'])->name('signals.index');
+Route::get('/forex/signals', [SignalController::class, 'forexSignals'])->name('signals.forex');
 Route::get('/screener', [ScreenerController::class, 'index'])->name('screener.index');
 
 // Portfolio Terminal & Analytics (UI 7)
 Route::get('/portfolio', [PortfolioController::class, 'index'])->name('portfolio.index');
 
-// Paper Trading — redirected to Portfolio
-Route::get('/paper-trading', fn () => redirect()->route('portfolio.index'))->name('paper-trading.index');
+// Paper Trading
+Route::get('/paper-trading', [PaperTradingController::class, 'index'])->name('paper-trading.index');
+Route::post('/paper-trading', [PaperTradingController::class, 'store'])->name('paper-trading.store');
+Route::post('/paper-trading/{id}/close', [PaperTradingController::class, 'closeTrade'])->name('paper-trading.close');
+Route::post('/paper-trading/reset', [PaperTradingController::class, 'reset'])->name('paper-trading.reset');
 
 // Strategy Backtester
 Route::get('/backtest', [BacktestController::class, 'index'])->name('backtest.index');

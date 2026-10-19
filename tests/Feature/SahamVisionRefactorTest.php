@@ -404,4 +404,51 @@ class SahamVisionRefactorTest extends TestCase
         $quoteFail = $service->quote('GBPUSD');
         $this->assertNull($quoteFail);
     }
+
+    /**
+     * 9. Screener hanya menampilkan aset fokus investasi dan menyinkronkan data harga akurat.
+     */
+    public function test_screener_filters_for_investable_universe_and_accurate_data(): void
+    {
+        $response = $this->get('/screener');
+        $response->assertStatus(200);
+        $response->assertSee('Screener Saham &amp; Forex Pilihan Investasi', false);
+        $response->assertSee('Pilihan Utama');
+
+        // Pastikan saham Pemantauan Khusus (FCA/Notasi Khusus) tidak muncul di screener
+        $fcaStock = Stock::where('board', 'Pemantauan Khusus')->first();
+        if ($fcaStock) {
+            $response->assertDontSee($fcaStock->clean_symbol.'<', false);
+        }
+
+        // Test preset Blue Chips
+        $blueChips = $this->get('/screener?preset=BLUE_CHIPS');
+        $blueChips->assertStatus(200);
+        $blueChips->assertSee('Blue Chips');
+
+        // Test preset Bandar Accumulation
+        $bandar = $this->get('/screener?preset=BANDAR_ACCUMULATION');
+        $bandar->assertStatus(200);
+        $bandar->assertSee('Akumulasi Bandar');
+
+        // Test preset Valuasi Murah
+        $div = $this->get('/screener?preset=DIVIDEND_VALUE');
+        $div->assertStatus(200);
+        $div->assertSee('Valuasi Murah');
+
+        // Test kategori forex hanya menampilkan pair utama/likuid, bukan ribuan cross eksotik
+        $fxResponse = $this->get('/screener?category=forex');
+        $fxResponse->assertStatus(200);
+        $fxResponse->assertDontSee('USD/VND');
+        $fxResponse->assertDontSee('EUR/XAF');
+
+        // Pastikan link untuk forex mengarah ke /forex/ dan saham mengarah ke /stocks/
+        $content = (string) $response->getContent();
+        if (str_contains($content, 'EURUSD')) {
+            $this->assertStringContainsString('/forex/EURUSD', $content);
+        }
+        if (str_contains($content, 'BBCA')) {
+            $this->assertStringContainsString('/stocks/BBCA', $content);
+        }
+    }
 }

@@ -114,6 +114,10 @@
         .bg-accent { background-color: var(--accent); }
 
         /* Component: Buttons & Pills */
+        button {
+            transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms cubic-bezier(0.4, 0, 0.2, 1), filter 150ms ease, box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
         .btn {
             display: inline-flex;
             align-items: center;
@@ -138,17 +142,20 @@
             will-change: transform, box-shadow;
         }
         @media (hover: hover) {
+            button:hover:not(:disabled),
             .btn:hover:not(:disabled),
             .btn-lift:hover:not(:disabled) {
                 transform: translateY(-1.5px);
                 box-shadow: 0 6px 18px -2px rgba(41, 98, 255, 0.35);
             }
+            .dark button:hover:not(:disabled),
             .dark .btn:hover:not(:disabled),
             .dark .btn-lift:hover:not(:disabled) {
                 transform: translateY(-1.5px);
                 box-shadow: 0 6px 20px -2px rgba(41, 98, 255, 0.55), 0 0 14px 2px rgba(41, 98, 255, 0.25);
             }
         }
+        button:active:not(:disabled),
         .btn:active:not(:disabled),
         .btn-lift:active:not(:disabled) {
             transform: translateY(0.5px) scale(0.98);

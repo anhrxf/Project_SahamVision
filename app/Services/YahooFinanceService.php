@@ -25,9 +25,31 @@ class YahooFinanceService
 {
     private const BASE = 'https://query1.finance.yahoo.com';
 
+    private function shouldSkipLiveHttp(): bool
+    {
+        if (! app()->environment('testing')) {
+            return false;
+        }
+
+        try {
+            $root = Http::getFacadeRoot();
+            $ref = new \ReflectionProperty($root, 'stubCallbacks');
+            $ref->setAccessible(true);
+            $callbacks = $ref->getValue($root);
+
+            return $callbacks->isEmpty();
+        } catch (\Throwable) {
+            return true;
+        }
+    }
+
     /** Ambil satu quote. Return array atau null jika gagal. */
     public function getQuote(string $symbol, int $ttl = 60): ?array
     {
+        if ($this->shouldSkipLiveHttp()) {
+            return null;
+        }
+
         $yfSymbol = $this->toYfSymbol($symbol);
         $cacheKey = 'yf_quote_'.md5($yfSymbol);
 
@@ -66,6 +88,10 @@ class YahooFinanceService
     public function getBatchQuotes(array $symbols, int $ttl = 60): array
     {
         if (empty($symbols)) {
+            return [];
+        }
+
+        if ($this->shouldSkipLiveHttp()) {
             return [];
         }
 
@@ -142,6 +168,10 @@ class YahooFinanceService
      */
     public function getCandles(string $symbol, string $tf = '1D'): array
     {
+        if ($this->shouldSkipLiveHttp()) {
+            return [];
+        }
+
         $yfSymbol = $this->toYfSymbol($symbol);
         [$interval, $range, $isDailyOrLonger] = $this->tfToIntervalRange($tf);
         $cacheKey = 'yf_candle_'.md5($yfSymbol.$tf);
@@ -187,14 +217,14 @@ class YahooFinanceService
         }
 
         // Komoditas & Logam Mulia
-        if (in_array($upper, ['XAU-USD', 'XAUUSD', 'GOLD', 'GC=F'], true)) {
+        if (in_array($upper, ['XAU-USD', 'XAUUSD', 'GOLD', 'GC=F', 'XAU/USD'], true)) {
             return 'GC=F';
         }
-        if (in_array($upper, ['XAG-USD', 'XAGUSD', 'SILVER', 'SI=F'], true)) {
+        if (in_array($upper, ['XAG-USD', 'XAGUSD', 'SILVER', 'SI=F', 'XAG/USD'], true)) {
             return 'SI=F';
         }
 
-        // Crypto atau pair valas (e.g. BTC-USD, ETH-USD, SOL-USD) atau format khusus
+        // Crypto atau format khusus (e.g. BTC-USD, ETH-USD, ^JKSE, GC=F)
         if (str_contains($upper, '-') || str_contains($upper, '=') || str_contains($upper, '^')) {
             return $upper;
         }
@@ -202,6 +232,11 @@ class YahooFinanceService
         // Sudah ada .JK — pakai langsung
         if (str_ends_with($upper, '.JK')) {
             return $upper;
+        }
+
+        // Pasangan forex bergaris miring (e.g. EUR/USD -> EURUSD=X)
+        if (str_contains($upper, '/')) {
+            return str_replace('/', '', $upper).'=X';
         }
 
         // Saham US umum
@@ -213,6 +248,11 @@ class YahooFinanceService
         // Simbol mengandung titik bursa lain
         if (str_contains($upper, '.')) {
             return $upper;
+        }
+
+        // Pasangan mata uang 6 huruf (e.g. EURUSD, GBPUSD, USDJPY, AUDUSD -> EURUSD=X)
+        if (strlen($upper) === 6 && ctype_alpha($upper)) {
+            return $upper.'=X';
         }
 
         // Default saham IDX: tambah suffix .JK
@@ -242,8 +282,10 @@ class YahooFinanceService
         $high = (float) ($meta['regularMarketDayHigh'] ?? $close);
         $low = (float) ($meta['regularMarketDayLow'] ?? $close);
         $volume = (int) ($meta['regularMarketVolume'] ?? 0);
-        $change = round($close - $prevClose, 2);
-        $pct = $prevClose > 0 ? round($change / $prevClose * 100, 2) : 0;
+        $isCurrency = ($meta['instrumentType'] ?? '') === 'CURRENCY' || $close < 20;
+        $decimals = $isCurrency ? 4 : 2;
+        $change = round($close - $prevClose, $decimals);
+        $pct = $prevClose > 0 ? round(($close - $prevClose) / $prevClose * 100, 2) : 0;
 
         if ($close <= 0) {
             return null;

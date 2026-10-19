@@ -94,7 +94,19 @@ class Stock extends Model
             return 'Rp '.number_format($this->current_price, 0, ',', '.');
         }
 
-        return '$'.number_format($this->current_price, 2, '.', ',');
+        if ($this->current_price <= 0) {
+            return '-';
+        }
+
+        if ($this->category === 'us_stock' || $this->category === 'crypto') {
+            return '$'.number_format($this->current_price, 2, '.', ',');
+        }
+
+        $isJpy = str_contains($this->provider_symbol ?? $this->symbol, 'JPY');
+        $isMetal = str_starts_with($this->symbol, 'XAU') || str_starts_with($this->symbol, 'XAG') || $this->category === 'commodity';
+        $decimals = $isMetal ? 2 : ($isJpy ? 3 : 5);
+
+        return ($isMetal ? '$' : '').number_format($this->current_price, $decimals, '.', ',');
     }
 
     public function getCleanSymbolAttribute(): string

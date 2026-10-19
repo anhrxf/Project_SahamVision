@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Pusat Sinyal Trading Presisi Tinggi — SahamVision Pro')
+@section('title', 'Sinyal Saham Indonesia — SahamVision Pro')
 
 @section('content')
 <div class="space-y-3">
@@ -9,27 +9,31 @@
     <div class="bg-surface border border-theme rounded p-3">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
-                <h1 class="text-lg font-bold text-main tracking-tight">Pusat Sinyal Konfluensi</h1>
-                <p class="text-xs text-muted mt-0.5">Sinyal terkonfirmasi berdasarkan EMA Ribbon, RSI Divergence, dan akumulasi modal institusional. <span class="text-brand font-medium">Bukan rekomendasi investasi.</span></p>
+                <h1 class="text-lg font-bold text-main tracking-tight">Sinyal Saham Indonesia</h1>
+                <p class="text-xs text-muted mt-0.5">Sinyal konfluensi saham IDX berdasarkan EMA Ribbon, RSI Divergence, dan akumulasi modal institusional. <span class="text-brand font-medium">Bukan rekomendasi investasi.</span></p>
             </div>
 
             <!-- Metrics Strip -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-panel p-2 rounded border border-theme font-mono text-center text-xs tabular-nums">
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-panel p-2 rounded border border-theme font-mono text-center text-xs tabular-nums">
                 <div>
-                    <div class="text-base font-bold text-up">{{ $performance['historical_winrate'] }}%</div>
-                    <div class="text-[10px] text-muted uppercase">Historical Winrate</div>
+                    <div class="text-base font-bold text-main">{{ $performance['total_signals'] }}</div>
+                    <div class="text-[10px] text-muted uppercase">Total Sinyal</div>
                 </div>
                 <div class="border-l border-theme">
-                    <div class="text-base font-bold text-brand">{{ $performance['avg_rrr'] }}</div>
-                    <div class="text-[10px] text-muted uppercase">Rata-rata RRR</div>
+                    <div class="text-base font-bold text-up">{{ $performance['strong_buys'] + $performance['buys'] }}</div>
+                    <div class="text-[10px] text-muted uppercase">Peluang Beli</div>
                 </div>
                 <div class="border-l border-theme">
-                    <div class="text-base font-bold text-main">{{ $performance['avg_confidence'] }}%</div>
-                    <div class="text-[10px] text-muted uppercase">Avg Confidence</div>
+                    <div class="text-base font-bold text-amber-400">{{ $performance['neutrals'] }}</div>
+                    <div class="text-[10px] text-muted uppercase">Pantau</div>
                 </div>
                 <div class="border-l border-theme">
-                    <div class="text-base font-bold text-up">{{ $performance['strong_buys'] }}</div>
-                    <div class="text-[10px] text-muted uppercase">Strong Buys</div>
+                    <div class="text-base font-bold text-down">{{ $performance['avoids'] }}</div>
+                    <div class="text-[10px] text-muted uppercase">Hindari</div>
+                </div>
+                <div class="border-l border-theme">
+                    <div class="text-base font-bold text-brand">{{ $performance['avg_confidence'] }}</div>
+                    <div class="text-[10px] text-muted uppercase">Avg Skor</div>
                 </div>
             </div>
         </div>
@@ -37,28 +41,15 @@
 
     <!-- Filter Bar -->
     <div class="bg-surface border border-theme rounded p-2.5">
-        <form action="{{ route('signals.index') }}" method="GET" class="grid grid-cols-1 sm:grid-cols-4 gap-2 text-xs">
-            <div>
-                <label class="block text-[11px] text-muted mb-1">Instrumen Pasar</label>
-                <select name="category" onchange="this.form.submit()" class="w-full bg-panel border border-theme rounded px-2.5 py-1 text-main font-medium focus:outline-none focus:border-brand">
-                    <option value="all" {{ request('category') === 'all' ? 'selected' : '' }}>Semua Pasar</option>
-                    <option value="idx" {{ request('category') === 'idx' ? 'selected' : '' }}>Saham Indonesia (IDX/BEI)</option>
-                    <option value="forex" {{ request('category') === 'forex' ? 'selected' : '' }}>Pasar Forex</option>
-                    <option value="commodity" {{ request('category') === 'commodity' ? 'selected' : '' }}>Komoditas &amp; Logam</option>
-                    <option value="us_stock" {{ request('category') === 'us_stock' ? 'selected' : '' }}>Saham Global / US</option>
-                    <option value="crypto" {{ request('category') === 'crypto' ? 'selected' : '' }}>Crypto</option>
-                </select>
-            </div>
-
+        <form action="{{ route('signals.index') }}" method="GET" class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
             <div>
                 <label class="block text-[11px] text-muted mb-1">Tipe Sinyal</label>
                 <select name="type" onchange="this.form.submit()" class="w-full bg-panel border border-theme rounded px-2.5 py-1 text-main font-medium focus:outline-none focus:border-brand">
-                    <option value="all" {{ request('type') === 'all' ? 'selected' : '' }}>Semua Sinyal</option>
-                    <option value="STRONG BUY" {{ request('type') === 'STRONG BUY' ? 'selected' : '' }}>STRONG BUY (BELI KUAT)</option>
-                    <option value="BUY" {{ request('type') === 'BUY' ? 'selected' : '' }}>BUY (BELI)</option>
-                    <option value="NEUTRAL" {{ request('type') === 'NEUTRAL' ? 'selected' : '' }}>NEUTRAL (PANTAU)</option>
-                    <option value="AVOID" {{ request('type') === 'AVOID' ? 'selected' : '' }}>AVOID (HINDARI)</option>
-                    <option value="SELL" {{ request('type') === 'SELL' ? 'selected' : '' }}>SELL (Forex/Commodity)</option>
+                    <option value="all" {{ request('type') === 'all' || !request('type') ? 'selected' : '' }}>Semua Sinyal</option>
+                    <option value="STRONG BUY" {{ request('type') === 'STRONG BUY' ? 'selected' : '' }}>BELI KUAT</option>
+                    <option value="BUY" {{ request('type') === 'BUY' ? 'selected' : '' }}>BELI</option>
+                    <option value="NEUTRAL" {{ request('type') === 'NEUTRAL' ? 'selected' : '' }}>PANTAU</option>
+                    <option value="AVOID" {{ request('type') === 'AVOID' ? 'selected' : '' }}>HINDARI</option>
                 </select>
             </div>
 
@@ -83,6 +74,14 @@
     <!-- Signals Cards Grid -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
         @forelse($signals as $signal)
+            @php
+                $isBuy = in_array($signal->signal_type, ['STRONG BUY', 'BUY']);
+                $isAvoid = $signal->signal_type === 'AVOID';
+                $isNeutral = $signal->signal_type === 'NEUTRAL';
+                $isIDR = ($signal->stock->currency ?? 'IDR') === 'IDR';
+                $currentPrice = (float) $signal->stock->current_price;
+                $changePct = (float) $signal->stock->change_percent;
+            @endphp
             <div class="bg-surface border border-theme hover:border-brand/50 rounded p-3 transition-all flex flex-col justify-between">
                 <div class="space-y-2.5">
                     <div class="flex items-start justify-between">
@@ -113,42 +112,89 @@
                         </div>
 
                         <div class="text-right">
-                            <span class="inline-block px-1.5 py-0.2 rounded text-[10px] font-bold uppercase font-mono {{ $signal->signal_type === 'STRONG BUY' || $signal->signal_type === 'BUY' ? 'text-up bg-up/10 border border-up/20' : 'text-down bg-down/10 border border-down/20' }}">
-                                {{ $signal->signal_type }}
+                            <span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase font-mono {{ $signal->signal_badge_class }}">
+                                {{ $signal->signal_label }}
                             </span>
-                            <div class="text-[11px] font-mono font-semibold text-up mt-0.5 tabular-nums" title="Skor gabungan indikator, bukan probabilitas profit">
+                            <div class="text-[11px] font-mono font-semibold mt-0.5 tabular-nums {{ $isBuy ? 'text-up' : ($isAvoid ? 'text-down' : 'text-amber-400') }}" title="Skor gabungan indikator, bukan probabilitas profit">
                                 Skor: {{ $signal->confidence_score }}/100
                             </div>
                         </div>
                     </div>
 
-                    <!-- Trade Numbers Box (Tabular Nums) -->
-                    <div class="grid grid-cols-3 gap-1 bg-panel p-2 rounded border border-theme font-mono text-center text-xs tabular-nums">
+                    <!-- Current Price (always shown) -->
+                    <div class="flex items-center justify-between bg-panel p-2 rounded border border-theme font-mono text-xs tabular-nums">
                         <div>
-                            <span class="text-[10px] text-muted uppercase block">Entry</span>
-                            <span class="font-semibold text-main mt-0.5 block">
-                                {{ $signal->stock->currency === 'IDR' ? number_format($signal->entry_price, 0, ',', '.') : '$' . number_format($signal->entry_price, 2) }}
+                            <span class="text-[10px] text-muted uppercase block">Harga Saat Ini</span>
+                            <span class="font-semibold text-main block mt-0.5">
+                                {{ $isIDR ? 'Rp ' . number_format($currentPrice, 0, ',', '.') : '$' . number_format($currentPrice, 2) }}
                             </span>
                         </div>
-                        <div class="border-x border-theme">
-                            <span class="text-[10px] text-down uppercase block">Stop Loss</span>
-                            <span class="font-semibold text-down mt-0.5 block">
-                                {{ $signal->stock->currency === 'IDR' ? number_format($signal->stop_loss, 0, ',', '.') : '$' . number_format($signal->stop_loss, 2) }}
+                        <div class="text-right">
+                            <span class="font-semibold {{ $changePct >= 0 ? 'text-up' : 'text-down' }}">
+                                {{ $changePct >= 0 ? '+' : '' }}{{ number_format($changePct, 2) }}%
                             </span>
-                        </div>
-                        <div>
-                            <span class="text-[10px] text-up uppercase block">Target TP2</span>
-                            <span class="font-semibold text-up mt-0.5 block">
-                                {{ $signal->stock->currency === 'IDR' ? number_format($signal->take_profit_2, 0, ',', '.') : '$' . number_format($signal->take_profit_2, 2) }}
-                            </span>
+                            @if($signal->stock->data_source)
+                                <span class="block text-[9px] text-muted mt-0.5">{{ ucfirst($signal->stock->data_source) }}</span>
+                            @endif
                         </div>
                     </div>
+
+                    @if($isBuy && $signal->entry_price)
+                        <!-- BUY Trade Plan -->
+                        <div class="grid grid-cols-2 gap-1 bg-panel p-2 rounded border border-theme font-mono text-center text-xs tabular-nums">
+                            <div>
+                                <span class="text-[10px] text-muted uppercase block">Area Beli</span>
+                                <span class="font-semibold text-main mt-0.5 block">
+                                    {{ $isIDR ? number_format($signal->entry_price, 0, ',', '.') : '$' . number_format($signal->entry_price, 2) }}
+                                </span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] text-down uppercase block">Cut Loss</span>
+                                <span class="font-semibold text-down mt-0.5 block">
+                                    {{ $isIDR ? number_format($signal->stop_loss, 0, ',', '.') : '$' . number_format($signal->stop_loss, 2) }}
+                                </span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] text-up uppercase block">TP 1</span>
+                                <span class="font-semibold text-up mt-0.5 block">
+                                    {{ $isIDR ? number_format($signal->take_profit_1, 0, ',', '.') : '$' . number_format($signal->take_profit_1, 2) }}
+                                </span>
+                            </div>
+                            <div>
+                                <span class="text-[10px] text-up uppercase block">TP 2</span>
+                                <span class="font-semibold text-up mt-0.5 block">
+                                    {{ $isIDR ? number_format($signal->take_profit_2, 0, ',', '.') : '$' . number_format($signal->take_profit_2, 2) }}
+                                </span>
+                            </div>
+                        </div>
+                    @elseif($isAvoid)
+                        <!-- AVOID: No buy setup, cut loss reference only -->
+                        <div class="bg-down/5 p-2 rounded border border-down/20 text-xs space-y-1">
+                            <div class="font-semibold text-down uppercase tracking-wider text-[11px]">Belum ada setup beli</div>
+                            @if($signal->stop_loss)
+                                <div class="text-[11px] text-down font-mono tabular-nums">
+                                    Referensi Cut Loss: {{ $isIDR ? 'Rp ' . number_format($signal->stop_loss, 0, ',', '.') : '$' . number_format($signal->stop_loss, 2) }}
+                                </div>
+                            @endif
+                        </div>
+                    @else
+                        <!-- NEUTRAL: Wait and see -->
+                        <div class="bg-amber-500/5 p-2 rounded border border-amber-500/20 text-xs space-y-1">
+                            <div class="font-semibold text-amber-400 uppercase tracking-wider text-[11px]">Belum ada setup beli</div>
+                            <div class="text-[11px] text-muted">Menunggu konfirmasi sinyal konfluensi.</div>
+                        </div>
+                    @endif
 
                     <!-- Confluence Checklist -->
                     <div class="flex flex-wrap gap-1">
                         @foreach(array_slice($signal->confluence_factors ?? [], 0, 2) as $factor)
-                            <span class="text-[10px] px-1.5 py-0.2 rounded bg-panel text-muted border border-theme">
-                                &check; {{ $factor['name'] }}
+                            <span class="text-[10px] px-1.5 py-0.5 rounded bg-panel text-muted border border-theme">
+                                @if(($factor['impact'] ?? '') === 'BEARISH')
+                                    &#x2717;
+                                @else
+                                    &check;
+                                @endif
+                                {{ $factor['name'] }}
                             </span>
                         @endforeach
                     </div>
@@ -159,8 +205,12 @@
                 </div>
 
                 <div class="mt-2.5 pt-2 border-t border-theme flex items-center justify-between text-xs font-mono">
-                    <span class="text-muted">RRR: <strong class="text-brand">1 : {{ $signal->risk_reward_ratio }}</strong></span>
-                    <a href="{{ route('stocks.show', $signal->stock->clean_symbol) }}" class="text-brand hover:underline font-semibold flex items-center gap-1 text-[11px]">
+                    @if($isBuy && $signal->risk_reward_ratio)
+                        <span class="text-muted">RRR: <strong class="text-brand">1 : {{ $signal->risk_reward_ratio }}</strong></span>
+                    @else
+                        <span class="text-muted text-[10px]">{{ $signal->signal_label }}</span>
+                    @endif
+                    <a href="{{ route('stocks.show', $signal->stock->clean_symbol) }}" class="btn btn-ghost text-brand hover:underline font-semibold flex items-center gap-1 text-[11px]">
                         <span>Buka Chart</span>
                         <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />

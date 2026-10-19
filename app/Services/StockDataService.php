@@ -203,6 +203,33 @@ class StockDataService
     public function syncAllSignals(): void
     {
         $stocks = Stock::where('is_active', true)->get();
+
+        // Batch-sync live quotes first
+        $symbols = $stocks->pluck('symbol')->toArray();
+        $chunks = array_chunk($symbols, 30);
+        $marketManager = app(MarketDataManager::class);
+
+        foreach ($chunks as $chunk) {
+            try {
+                $quotes = $marketManager->getBatchQuotes($chunk);
+                foreach ($quotes as $sym => $envelope) {
+                    if (! empty($envelope['data']['price']) && $envelope['data']['price'] > 0) {
+                        Stock::where('symbol', $sym)->update([
+                            'current_price' => (float) $envelope['data']['price'],
+                            'change_price' => (float) ($envelope['data']['change'] ?? 0),
+                            'change_percent' => (float) ($envelope['data']['pct'] ?? 0),
+                            'data_source' => $envelope['source'] === 'yahoo' ? 'delayed' : ($envelope['source'] === 'goapi' ? 'verified' : 'delayed'),
+                        ]);
+                    }
+                }
+            } catch (\Throwable $e) {
+                // Continue with DB prices
+            }
+        }
+
+        // Reload stocks with fresh prices
+        $stocks = Stock::where('is_active', true)->get();
+
         foreach ($stocks as $stock) {
             $signalData = $this->confluenceEngine->analyze($stock);
             Signal::updateOrCreate(
@@ -221,7 +248,7 @@ class StockDataService
                     'status' => 'ACTIVE',
                     'current_pnl_percent' => 0.0,
                     'notes' => $signalData['notes'],
-                    'generated_at' => Carbon::create(2026, 10, 16, 15, 30, 0),
+                    'generated_at' => now(),
                 ]
             );
         }

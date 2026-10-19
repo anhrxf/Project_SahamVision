@@ -81,14 +81,32 @@ class StockAnalysisController extends Controller
         // Run fresh confluence analysis
         $analysis = $this->confluenceEngine->analyze($stock, $candleData);
 
+        // Update / synchronize signal in database so Sinyal Akurat and Grafik & Analisa are ALWAYS 100% in sync
+        $signal = Signal::updateOrCreate(
+            ['stock_id' => $stock->id],
+            [
+                'signal_type' => $analysis['signal_type'],
+                'timeframe' => '1D',
+                'entry_price' => $analysis['entry_price'],
+                'stop_loss' => $analysis['stop_loss'],
+                'take_profit_1' => $analysis['take_profit_1'],
+                'take_profit_2' => $analysis['take_profit_2'],
+                'take_profit_3' => $analysis['take_profit_3'],
+                'risk_reward_ratio' => $analysis['risk_reward_ratio'],
+                'confidence_score' => $analysis['confidence_score'],
+                'confluence_factors' => $analysis['confluence_factors'],
+                'status' => 'ACTIVE',
+                'current_pnl_percent' => 0.0,
+                'notes' => $analysis['notes'],
+                'generated_at' => now(),
+            ]
+        );
+
         // Run bandarmologi analysis
         $bandarmologi = $this->bandarmologiService->analyzeFlow($stock, $candleData);
 
         // Generate authentic Stockbit Orderbook
         $orderbook = $this->orderBookProvider->getOrderBook($stock);
-
-        // Latest signal recorded
-        $signal = $stock->latestSignal;
 
         // Peer stocks in the same category
         $peers = Stock::where('category', $stock->category)
