@@ -451,4 +451,217 @@ class SahamVisionRefactorTest extends TestCase
             $this->assertStringContainsString('/stocks/BBCA', $content);
         }
     }
+
+    /**
+     * 10. Pemisahan ketat sinyal saham IDX dan Forex & Logam Mulia.
+     */
+    public function test_strict_separation_between_stock_and_forex_signals(): void
+    {
+        // 1. Sinyal Saham (/signals) must only display IDX stocks and never display Forex pairs
+        $stockResponse = $this->get('/signals');
+        $stockResponse->assertStatus(200);
+        $stockResponse->assertSee('Pusat Sinyal Saham Indonesia');
+        $stockResponse->assertViewHas('signals', function ($signals) {
+            foreach ($signals as $s) {
+                if ($s->stock && $s->stock->category !== 'idx') {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+
+        // 2. Sinyal Forex (/forex/signals) must only display Forex/Commodities and never display IDX stocks
+        $forexResponse = $this->get('/forex/signals');
+        $forexResponse->assertStatus(200);
+        $forexResponse->assertSee('Sinyal Forex &amp; Logam Mulia', false);
+        $forexResponse->assertViewHas('signals', function ($signals) {
+            foreach ($signals as $s) {
+                if ($s->stock && ! in_array($s->stock->category, ['forex', 'commodity'], true)) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+    }
+
+    /**
+     * 11. Saham papan Pemantauan Khusus (FCA/Notasi Khusus) selalu HINDARI (AVOID) dan tidak pernah BUY.
+     */
+    public function test_pemantauan_khusus_stocks_always_avoid_and_never_buy(): void
+    {
+        $engine = app(ConfluenceSignalEngine::class);
+
+        $stock = Stock::firstOrNew(['symbol' => 'SUSP.JK']);
+        $stock->name = 'Suspended Stock';
+        $stock->category = 'idx';
+        $stock->board = 'Pemantauan Khusus';
+        $stock->current_price = 100.0;
+
+        // Perfect bullish candles
+        $candles = [];
+        for ($i = 60; $i >= 0; $i--) {
+            $candles[] = [
+                'date' => date('Y-m-d', strtotime("-{$i} days")),
+                'open' => 95.0,
+                'high' => 105.0,
+                'low' => 95.0,
+                'close' => 100.0,
+                'volume' => 10000000,
+            ];
+        }
+
+        $analysis = $engine->analyze($stock, $candles);
+
+        $this->assertEquals('AVOID', $analysis['signal_type'], 'Pemantauan Khusus stock must strictly produce AVOID.');
+        $this->assertEquals(30, $analysis['confidence_score']);
+        $this->assertStringContainsString('Pemantauan Khusus', $analysis['rationale']);
+    }
+
+    /**
+     * 12. Saham yang anjlok parah (Top Loser intraday <= -3.5%) tidak boleh disarankan BUY.
+     */
+    public function test_severe_top_loser_stock_never_recommended_to_buy(): void
+    {
+        $engine = app(ConfluenceSignalEngine::class);
+
+        $stock = Stock::firstOrNew(['symbol' => 'LOSER.JK']);
+        $stock->name = 'Top Loser Stock';
+        $stock->category = 'idx';
+        $stock->board = 'Utama';
+        $stock->current_price = 1000.0;
+        $stock->change_percent = -5.0; // severe drop of -5%
+
+        // Even if historical candles looked previously good
+        $candles = [];
+        for ($i = 60; $i >= 0; $i--) {
+            $candles[] = [
+                'date' => date('Y-m-d', strtotime("-{$i} days")),
+                'open' => 990.0,
+                'high' => 1020.0,
+                'low' => 980.0,
+                'close' => 1000.0,
+                'volume' => 500000,
+            ];
+        }
+
+        $analysis = $engine->analyze($stock, $candles);
+
+        $this->assertNotEquals('BUY', $analysis['signal_type'], 'Severe intraday loser must not get BUY.');
+        $this->assertNotEquals('STRONG BUY', $analysis['signal_type'], 'Severe intraday loser must not get STRONG BUY.');
+        $this->assertContains($analysis['signal_type'], ['AVOID', 'NEUTRAL']);
+    }
+
+    /**
+     * 13. Saham yang disuspend atau dalam Pemantauan Khusus tidak pernah muncul di Sinyal, Screener, atau Pencarian.
+     */
+    public function test_suspended_stocks_strictly_excluded_from_search_signals_and_screener(): void
+    {
+        $suspended = Stock::where('board', 'Pemantauan Khusus')->first();
+        if ($suspended) {
+            $this->assertTrue($suspended->isSuspended());
+
+            // 1. Search API must not return it
+            $search = $this->getJson('/api/v1/search?q='.$suspended->clean_symbol);
+            $search->assertStatus(200);
+            $results = collect($search->json('data') ?? $search->json());
+            $this->assertFalse($results->contains(fn ($item) => $item['symbol'] === $suspended->symbol || $item['symbol'] === $suspended->clean_symbol));
+
+            // 2. Sinyal Akurat page must not show it
+            $signals = $this->get('/signals');
+            $signals->assertStatus(200);
+            $signals->assertDontSee('>'.$suspended->clean_symbol.'<', false);
+
+            // 3. Screener page must not show it
+            $screener = $this->get('/screener');
+            $screener->assertStatus(200);
+            $screener->assertDontSee('>'.$suspended->clean_symbol.'<', false);
+        }
+
+        // Verify inactive stock is also considered suspended
+        $inactive = Stock::where('is_active', false)->first();
+        if ($inactive) {
+            $this->assertTrue($inactive->isSuspended());
+        }
+
+        // Verify IDX stock with board = NULL is considered suspended (orphan not in BEI CSV)
+        $orphan = new Stock(['symbol' => 'TEST.JK', 'category' => 'idx', 'board' => null, 'is_active' => true]);
+        $this->assertTrue($orphan->isSuspended(), 'IDX stock with NULL board should be suspended');
+
+        // Verify non-IDX stock with board = NULL is NOT considered suspended
+        $forex = new Stock(['symbol' => 'EURUSD', 'category' => 'forex', 'board' => null, 'is_active' => true]);
+        $this->assertFalse($forex->isSuspended(), 'Non-IDX stock with NULL board should not be suspended');
+    }
+
+    /**
+     * 14. Target persentase sinyal (TP 1, 2, 3 dan Cut Loss) serta pendeteksi status HIT.
+     */
+    public function test_signal_target_percentages_and_hit_indicators(): void
+    {
+        $stock = Stock::where('symbol', 'BBCA.JK')->first() ?? Stock::first();
+        $this->assertNotNull($stock);
+
+        $signal = new Signal([
+            'stock_id' => $stock->id,
+            'signal_type' => 'STRONG BUY',
+            'entry_price' => 10000,
+            'take_profit_1' => 10200, // +2.0%
+            'take_profit_2' => 10500, // +5.0%
+            'take_profit_3' => 10800, // +8.0%
+            'stop_loss' => 9700,     // -3.0%
+            'status' => 'ACTIVE',
+        ]);
+        $signal->setRelation('stock', $stock);
+
+        // Assert percentage calculations
+        $this->assertEquals(2.0, $signal->tp1_pct);
+        $this->assertEquals(5.0, $signal->tp2_pct);
+        $this->assertEquals(8.0, $signal->tp3_pct);
+        $this->assertEquals(-3.0, $signal->sl_pct);
+
+        // Test Hit status when stock price reaches targets
+        $stock->current_price = 10000;
+        $stock->day_high = 10100;
+        $stock->day_low = 9950;
+        $this->assertFalse($signal->isTp1Hit());
+        $this->assertFalse($signal->isTp2Hit());
+        $this->assertFalse($signal->isTp3Hit());
+        $this->assertFalse($signal->isSlHit());
+
+        // Price rises and day_high touches TP 1
+        $stock->day_high = 10225;
+        $this->assertTrue($signal->isTp1Hit());
+        $this->assertFalse($signal->isTp2Hit());
+
+        // Price rises and day_high touches TP 2
+        $stock->day_high = 10550;
+        $this->assertTrue($signal->isTp2Hit());
+
+        // Price touches stop loss
+        $stock->day_low = 9650;
+        $this->assertTrue($signal->isSlHit());
+    }
+
+    /**
+     * 15. Sparkline intraday (range=1D) menyediakan data grafik mini chart jam bursa.
+     */
+    public function test_intraday_sparklines_for_watchlist_mini_charts(): void
+    {
+        $response = $this->getJson('/api/v1/sparklines?symbols=BBCA.JK&range=1D');
+        $response->assertStatus(200);
+
+        $data = $response->json();
+        $this->assertArrayHasKey('BBCA.JK', $data);
+        $spark = $data['BBCA.JK'];
+
+        $this->assertArrayHasKey('points', $spark);
+        $this->assertArrayHasKey('direction', $spark);
+        $this->assertArrayHasKey('svg_points', $spark);
+        $this->assertArrayHasKey('baseline_y', $spark);
+        $this->assertIsArray($spark['points']);
+        $this->assertNotEmpty($spark['points']);
+        $this->assertIsString($spark['svg_points']);
+        $this->assertIsNumeric($spark['baseline_y']);
+    }
 }

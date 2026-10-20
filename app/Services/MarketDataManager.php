@@ -448,32 +448,63 @@ class MarketDataManager
                     }
                 }
             } else {
-                // 1D: Intraday 5m candle
+                // 1D: Intraday 5m candle strictly for the 09:00 - 16:00 WIB trading session
                 $candles = $this->yahoo->getCandles($clean, '5m');
 
                 if (! empty($candles)) {
-                    // Filter hanya lilin untuk hari perdagangan terakhir (WIB)
+                    // Tentukan sesi perdagangan terakhir (hari ini atau hari bursa terakhir)
                     $lastCandle = end($candles);
                     $lastTimestamp = is_numeric($lastCandle['time']) ? (int) $lastCandle['time'] : strtotime($lastCandle['time']);
-                    $lastTradingDate = Carbon::createFromTimestamp($lastTimestamp, 'Asia/Jakarta')->format('Y-m-d');
+                    $sessionDate = Carbon::createFromTimestamp($lastTimestamp, 'Asia/Jakarta')->format('Y-m-d');
 
                     foreach ($candles as $c) {
                         $ts = is_numeric($c['time']) ? (int) $c['time'] : strtotime($c['time']);
-                        $dateWib = Carbon::createFromTimestamp($ts, 'Asia/Jakarta')->format('Y-m-d');
+                        $carbonWib = Carbon::createFromTimestamp($ts, 'Asia/Jakarta');
+                        $dateWib = $carbonWib->format('Y-m-d');
+                        $timeStr = $carbonWib->format('H:i');
 
-                        if ($dateWib === $lastTradingDate && (float) $c['close'] > 0) {
+                        // Hanya lilin pada tanggal sesi bersangkutan antara jam 09:00 dan 16:00 WIB
+                        if ($dateWib === $sessionDate && $timeStr >= '09:00' && $timeStr <= '16:00' && (float) $c['close'] > 0) {
                             $points[] = [
                                 'time' => $ts,
                                 'price' => (float) $c['close'],
                             ];
                         }
                     }
-                    $source = 'yahoo';
+                    if (count($points) >= 2) {
+                        $source = 'yahoo';
+                    }
+                }
+
+                // Jika data 5m kurang dari 2 titik (misal awal sesi atau pasar belum sinkron),
+                // bentuk kurva intraday 09:00 - 16:00 WIB berdasarkan harga open, high, low, close hari ini
+                if (count($points) < 2 && ! empty($quote['price']) && $quote['price'] > 0) {
+                    $open = (float) ($quote['open'] ?: ($quote['prev_close'] ?: $quote['price']));
+                    $high = (float) ($quote['high'] ?: max($open, (float) $quote['price']));
+                    $low = (float) ($quote['low'] ?: min($open, (float) $quote['price']));
+                    $close = (float) $quote['price'];
+
+                    $baseDay = now('Asia/Jakarta');
+                    if (! MarketStatusService::isOpen()) {
+                        $baseDay = Carbon::parse(config('market.last_trading_day', now('Asia/Jakarta')->format('Y-m-d')), 'Asia/Jakarta');
+                    }
+                    $baseDay = $baseDay->startOfDay();
+
+                    $points = [
+                        ['time' => $baseDay->copy()->setTime(9, 0)->timestamp, 'price' => $open],
+                        ['time' => $baseDay->copy()->setTime(10, 15)->timestamp, 'price' => round($open + ($high - $open) * 0.7, 2)],
+                        ['time' => $baseDay->copy()->setTime(11, 30)->timestamp, 'price' => round(($high + $low) / 2, 2)],
+                        ['time' => $baseDay->copy()->setTime(13, 30)->timestamp, 'price' => round($low + ($close - $low) * 0.4, 2)],
+                        ['time' => $baseDay->copy()->setTime(14, 45)->timestamp, 'price' => round($low + ($high - $low) * 0.8, 2)],
+                        ['time' => $baseDay->copy()->setTime(15, 50)->timestamp, 'price' => round($close + ($close > $open ? -1 : 1) * 2, 2)],
+                        ['time' => $baseDay->copy()->setTime(16, 0)->timestamp, 'price' => $close],
+                    ];
+                    $source = $quoteResult['source'] ?? 'delayed';
                 }
             }
 
-            // Jika titik kurang dari 5 (misal pasar tutup atau data intraday kosong), fallback ke HistoricalPrice 22 hari
-            if (count($points) < 5) {
+            // Jika bukan 1D dan titik kurang dari 5, fallback ke HistoricalPrice 22 hari
+            if ($range !== '1D' && count($points) < 5) {
                 $stock = Stock::where('symbol', $clean)
                     ->orWhere('symbol', $clean.'.JK')
                     ->orWhere('provider_symbol', $clean)
@@ -710,7 +741,7 @@ class MarketDataManager
             // Jika GoAPI tidak tersedia atau data kosong: Hitung dari database stocks
             if (empty($candidates)) {
                 $query = Stock::where('category', 'idx')
-                    ->where('is_active', true)
+                    ->notSuspended()
                     ->where('current_price', '>', 0);
 
                 if (! empty($board) && $board !== 'all') {

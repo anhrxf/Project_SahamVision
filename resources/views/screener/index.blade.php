@@ -55,12 +55,9 @@
         <div class="p-2.5 border-b border-theme flex flex-wrap items-center justify-between gap-2 text-xs">
             <span class="text-muted font-mono">Ditemukan <strong class="text-main tabular-nums">{{ $stocks->count() }}</strong> instrumen pilihan investasi</span>
             <div class="flex items-center gap-1 font-mono text-[11px] overflow-x-auto pb-1 sm:pb-0">
-                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'all']) }}" class="pill text-[11px] py-0.5 px-2 {{ $category === 'all' ? 'pill-active' : 'pill-inactive' }}">Semua</a>
-                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'idx']) }}" class="pill text-[11px] py-0.5 px-2 {{ $category === 'idx' ? 'pill-active' : 'pill-inactive' }}">Saham IDX</a>
-                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'forex']) }}" class="pill text-[11px] py-0.5 px-2 {{ $category === 'forex' ? 'pill-active' : 'pill-inactive' }}">Forex</a>
-                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'commodity']) }}" class="pill text-[11px] py-0.5 px-2 {{ $category === 'commodity' ? 'pill-active' : 'pill-inactive' }}">Komoditas</a>
-                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'us_stock']) }}" class="pill text-[11px] py-0.5 px-2 {{ $category === 'us_stock' ? 'pill-active' : 'pill-inactive' }}">US Stocks</a>
-                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'crypto']) }}" class="pill text-[11px] py-0.5 px-2 {{ $category === 'crypto' ? 'pill-active' : 'pill-inactive' }}">Crypto</a>
+                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'idx']) }}" class="pill text-[11px] py-0.5 px-2.5 {{ $category === 'idx' ? 'pill-active' : 'pill-inactive' }}">Saham IDX</a>
+                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'forex']) }}" class="pill text-[11px] py-0.5 px-2.5 {{ $category === 'forex' ? 'pill-active' : 'pill-inactive' }}">Forex</a>
+                <a href="{{ route('screener.index', ['preset' => $preset, 'category' => 'commodity']) }}" class="pill text-[11px] py-0.5 px-2.5 {{ $category === 'commodity' ? 'pill-active' : 'pill-inactive' }}">Logam Mulia</a>
             </div>
         </div>
 

@@ -113,4 +113,47 @@ class Stock extends Model
     {
         return str_replace(['.JK', '-USD'], '', $this->symbol);
     }
+
+    /**
+     * Scope query to strictly exclude suspended or distressed stocks.
+     *
+     * For IDX stocks: board must be a valid BEI board (not NULL).
+     * For non-IDX (forex, commodity): board NULL is acceptable.
+     */
+    public function scopeNotSuspended($query)
+    {
+        return $query->where('is_active', true)
+            ->where(function ($q) {
+                // IDX stocks: must have a valid board that is NOT Pemantauan Khusus
+                $q->where(function ($idx) {
+                    $idx->where('category', 'idx')
+                        ->whereNotNull('board')
+                        ->where('board', '!=', '')
+                        ->where('board', '!=', 'Pemantauan Khusus');
+                })
+                // Non-IDX stocks: board is irrelevant
+                    ->orWhere('category', '!=', 'idx');
+            });
+    }
+
+    /**
+     * Check if the stock is currently suspended or on special monitoring.
+     */
+    public function isSuspended(): bool
+    {
+        if (! $this->is_active) {
+            return true;
+        }
+
+        if ($this->board === 'Pemantauan Khusus') {
+            return true;
+        }
+
+        // IDX stocks without a valid board are orphans (not in official BEI list)
+        if ($this->category === 'idx' && empty($this->board)) {
+            return true;
+        }
+
+        return false;
+    }
 }

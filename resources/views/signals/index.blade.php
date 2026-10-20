@@ -9,7 +9,14 @@
     <div class="bg-surface border border-theme rounded p-3">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
-                <h1 class="text-lg font-bold text-main tracking-tight">Sinyal Saham Indonesia</h1>
+                <div class="flex items-center gap-2 mb-1">
+                    <span class="inline-flex p-0.5 rounded-full bg-panel border border-theme text-xs">
+                        <span class="pill active cursor-default">Saham IDX</span>
+                        <a href="{{ route('signals.forex') }}" class="pill text-muted hover:text-main">Forex &amp; Logam</a>
+                    </span>
+                    <span class="text-[10px] px-2 py-0.5 rounded font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">IDX Long-Only</span>
+                </div>
+                <h1 class="text-lg font-bold text-main tracking-tight">Pusat Sinyal Saham Indonesia</h1>
                 <p class="text-xs text-muted mt-0.5">Sinyal konfluensi saham IDX berdasarkan EMA Ribbon, RSI Divergence, dan akumulasi modal institusional. <span class="text-brand font-medium">Bukan rekomendasi investasi.</span></p>
             </div>
 
@@ -140,32 +147,60 @@
                     </div>
 
                     @if($isBuy && $signal->entry_price)
-                        <!-- BUY Trade Plan -->
-                        <div class="grid grid-cols-2 gap-1 bg-panel p-2 rounded border border-theme font-mono text-center text-xs tabular-nums">
+                        <!-- BUY Trade Plan with Percentages & HIT Badges -->
+                        <div class="grid grid-cols-2 gap-1.5 bg-panel p-2 rounded border border-theme font-mono text-center text-xs tabular-nums">
                             <div>
                                 <span class="text-[10px] text-muted uppercase block">Area Beli</span>
                                 <span class="font-semibold text-main mt-0.5 block">
                                     {{ $isIDR ? number_format($signal->entry_price, 0, ',', '.') : '$' . number_format($signal->entry_price, 2) }}
                                 </span>
                             </div>
-                            <div>
-                                <span class="text-[10px] text-down uppercase block">Cut Loss</span>
+                            <div class="relative">
+                                <span class="text-[10px] text-down uppercase block">
+                                    Cut Loss ({{ $signal->sl_pct !== null ? ($signal->sl_pct > 0 ? '-' : '') . $signal->sl_pct . '%' : '-' }})
+                                </span>
                                 <span class="font-semibold text-down mt-0.5 block">
                                     {{ $isIDR ? number_format($signal->stop_loss, 0, ',', '.') : '$' . number_format($signal->stop_loss, 2) }}
                                 </span>
+                                @if($signal->isSlHit())
+                                    <span class="inline-block mt-0.5 px-1 py-0.2 text-[9px] font-bold rounded bg-down text-white">TERKENA SL</span>
+                                @endif
                             </div>
-                            <div>
-                                <span class="text-[10px] text-up uppercase block">TP 1</span>
+                            <div class="relative">
+                                <span class="text-[10px] text-up uppercase block">
+                                    TP 1 (+{{ $signal->tp1_pct ?? 0 }}%)
+                                </span>
                                 <span class="font-semibold text-up mt-0.5 block">
                                     {{ $isIDR ? number_format($signal->take_profit_1, 0, ',', '.') : '$' . number_format($signal->take_profit_1, 2) }}
                                 </span>
+                                @if($signal->isTp1Hit())
+                                    <span class="inline-block mt-0.5 px-1 py-0.2 text-[9px] font-bold rounded bg-up text-white">HIT TP 1</span>
+                                @endif
                             </div>
-                            <div>
-                                <span class="text-[10px] text-up uppercase block">TP 2</span>
+                            <div class="relative">
+                                <span class="text-[10px] text-up uppercase block">
+                                    TP 2 (+{{ $signal->tp2_pct ?? 0 }}%)
+                                </span>
                                 <span class="font-semibold text-up mt-0.5 block">
                                     {{ $isIDR ? number_format($signal->take_profit_2, 0, ',', '.') : '$' . number_format($signal->take_profit_2, 2) }}
                                 </span>
+                                @if($signal->isTp2Hit())
+                                    <span class="inline-block mt-0.5 px-1 py-0.2 text-[9px] font-bold rounded bg-up text-white">HIT TP 2</span>
+                                @endif
                             </div>
+                            @if($signal->take_profit_3)
+                                <div class="col-span-2 relative border-t border-theme/60 pt-1">
+                                    <span class="text-[10px] text-up uppercase block">
+                                        TP 3 (+{{ $signal->tp3_pct ?? 0 }}%)
+                                    </span>
+                                    <span class="font-semibold text-up mt-0.5 block">
+                                        {{ $isIDR ? number_format($signal->take_profit_3, 0, ',', '.') : '$' . number_format($signal->take_profit_3, 2) }}
+                                    </span>
+                                    @if($signal->isTp3Hit())
+                                        <span class="inline-block mt-0.5 px-1 py-0.2 text-[9px] font-bold rounded bg-up text-white">HIT TP 3</span>
+                                    @endif
+                                </div>
+                            @endif
                         </div>
                     @elseif($isAvoid)
                         <!-- AVOID: No buy setup, cut loss reference only -->
@@ -200,6 +235,7 @@
                     </div>
 
                     <div class="text-[11px] text-muted leading-snug bg-panel p-2 rounded border border-theme">
+                        <span class="font-semibold text-main block text-[10px] uppercase mb-0.5">Analisa Rasional:</span>
                         {{ $signal->notes }}
                     </div>
                 </div>

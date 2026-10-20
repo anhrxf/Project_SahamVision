@@ -16,9 +16,9 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 Route::get('/stocks/{symbol}', [StockAnalysisController::class, 'show'])->name('stocks.show');
 Route::get('/forex', [ForexController::class, 'index'])->name('forex.index');
+Route::get('/forex/signals', [SignalController::class, 'forexSignals'])->name('signals.forex');
 Route::get('/forex/{slug}', [ForexController::class, 'show'])->name('forex.show')->where('slug', '.*');
 Route::get('/signals', [SignalController::class, 'index'])->name('signals.index');
-Route::get('/forex/signals', [SignalController::class, 'forexSignals'])->name('signals.forex');
 Route::get('/screener', [ScreenerController::class, 'index'])->name('screener.index');
 
 // Portfolio Terminal & Analytics (UI 7)

@@ -24,18 +24,14 @@ class ScreenerController extends Controller
         if ($preset === 'ALL') {
             $preset = 'TOP_PICKS';
         }
-        $category = $request->get('category', 'all');
+        $category = $request->get('category', 'idx');
 
         $query = Stock::with(['latestSignal'])->where('is_active', true);
 
-        // Separate stock and forex data completely
+        // Separate stock and forex data completely: NEVER MIX
         if ($category === 'forex' || $category === 'commodity') {
             // Forex/Commodity screener
-            $query->whereIn('category', ['forex', 'commodity']);
-
-            if ($category !== 'all') {
-                $query->where('category', $category);
-            }
+            $query->where('category', $category);
 
             // Only prime liquid investable pairs
             $investableForex = [
@@ -61,7 +57,7 @@ class ScreenerController extends Controller
                 ->where('volume', '>', 0);
         }
 
-        // Apply Presets targeted for high-conviction investing
+        // Apply Presets targeted strictly for high-conviction investing (STRONG BUY & BUY only)
         match ($preset) {
             'BUY_SIGNALS' => $query->whereHas('latestSignal', function ($q) {
                 $q->whereIn('signal_type', ['STRONG BUY', 'BUY'])
@@ -71,9 +67,15 @@ class ScreenerController extends Controller
             'BLUE_CHIPS' => $query->where('category', 'idx')
                 ->where('board', 'Utama')
                 ->where('volume', '>=', 50000)
+                ->whereHas('latestSignal', function ($q) {
+                    $q->whereIn('signal_type', ['STRONG BUY', 'BUY']);
+                })
                 ->orderBy('volume', 'desc'),
 
             'BANDAR_ACCUMULATION' => $query->where('foreign_net_flow', '>', 0)
+                ->whereHas('latestSignal', function ($q) {
+                    $q->whereIn('signal_type', ['STRONG BUY', 'BUY']);
+                })
                 ->orderBy('foreign_net_flow', 'desc'),
 
             'GOLDEN_CROSS' => $query->whereHas('latestSignal', function ($q) {
@@ -91,6 +93,9 @@ class ScreenerController extends Controller
                 ->where('pe_ratio', '<=', 20)
                 ->where('pbv_ratio', '>', 0)
                 ->where('pbv_ratio', '<=', 4)
+                ->whereHas('latestSignal', function ($q) {
+                    $q->whereIn('signal_type', ['STRONG BUY', 'BUY']);
+                })
                 ->orderBy('pe_ratio', 'asc'),
 
             'HIGH_ACCURACY' => $query->where('accuracy_rating', '>=', 80)
@@ -98,11 +103,10 @@ class ScreenerController extends Controller
                     $q->whereIn('signal_type', ['STRONG BUY', 'BUY']);
                 })->orderBy('accuracy_rating', 'desc'),
 
-            // Default 'TOP_PICKS'
-            default => $query->where(function ($q) {
-                $q->whereHas('latestSignal', function ($sq) {
-                    $sq->whereIn('signal_type', ['STRONG BUY', 'BUY']);
-                })->orWhere('accuracy_rating', '>=', 70);
+            // Default 'TOP_PICKS' — hanya instrumen dengan sinyal beli terkonfirmasi
+            default => $query->whereHas('latestSignal', function ($sq) {
+                $sq->whereIn('signal_type', ['STRONG BUY', 'BUY'])
+                    ->where('confidence_score', '>=', 70);
             })->orderBy('accuracy_rating', 'desc'),
         };
 
@@ -121,7 +125,8 @@ class ScreenerController extends Controller
                 $clean = strtoupper(trim(str_replace(['.JK', '^'], '', $stock->symbol)));
                 $q = $batchQuotes[$clean]['data'] ?? $batchQuotes[$stock->symbol]['data'] ?? null;
                 if ($q && ! empty($q['price']) && (float) $q['price'] > 0) {
-                    $stock->current_price = (float) $q['price'];
+                    $newPrice = (float) $q['price'];
+                    $stock->current_price = $newPrice;
                     $stock->previous_close = (float) ($q['prev_close'] ?: $stock->current_price);
                     $stock->change_price = (float) ($q['change'] ?? 0);
                     $stock->change_percent = (float) ($q['pct'] ?? 0);
@@ -135,8 +140,38 @@ class ScreenerController extends Controller
                         $stock->volume = (int) $q['volume'];
                     }
                     $stock->data_source = 'delayed';
+                    $stock->save();
+
+                    // Sinkronisasi sinyal jika harga berubah agar tidak ada selisih dengan Grafik & Analisa
+                    if ($stock->latestSignal && in_array($stock->latestSignal->signal_type, ['STRONG BUY', 'BUY'])) {
+                        if (abs((float) $stock->latestSignal->entry_price - $newPrice) > 0.01) {
+                            try {
+                                $fresh = $this->confluenceEngine->analyze($stock);
+                                $stock->latestSignal->update([
+                                    'signal_type' => $fresh['signal_type'],
+                                    'confidence_score' => $fresh['confidence_score'],
+                                    'entry_price' => $fresh['entry_price'],
+                                    'stop_loss' => $fresh['stop_loss'],
+                                    'take_profit_1' => $fresh['take_profit_1'],
+                                    'take_profit_2' => $fresh['take_profit_2'],
+                                    'take_profit_3' => $fresh['take_profit_3'],
+                                    'risk_reward_ratio' => $fresh['risk_reward_ratio'],
+                                    'notes' => $fresh['notes'] ?? '',
+                                    'status' => 'ACTIVE',
+                                    'generated_at' => now(),
+                                ]);
+                            } catch (\Throwable $e) {
+                                // keep existing
+                            }
+                        }
+                    }
                 }
             }
+
+            // Filter out any stocks that flipped to AVOID/NEUTRAL after real-time synchronization
+            $stocks = $stocks->filter(function ($s) {
+                return $s->latestSignal && in_array($s->latestSignal->signal_type, ['STRONG BUY', 'BUY']);
+            });
         }
 
         $marketStatus = MarketStatusService::getStatus();

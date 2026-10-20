@@ -6,6 +6,8 @@
 <script>
     window.__STOCK_DETAIL_CONFIG__ = {
         currentPrice: {{ (float) ($stock->current_price ?? 0) }},
+        dayHigh: {{ (float) ($stock->day_high ?? $stock->current_price ?? 0) }},
+        dayLow: {{ (float) ($stock->day_low ?? $stock->current_price ?? 0) }},
         stopLoss: {{ (float) ($analysis['stop_loss'] ?? 0) }},
         targetPrice: {{ (float) ($analysis['take_profit_2'] ?? 0) }},
         currency: @json($stock->currency ?? 'IDR'),
@@ -303,28 +305,41 @@
                                         {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['entry_price'], 0, ',', '.') : '$' . number_format($analysis['entry_price'], 2) }}
                                     </span>
                                 </div>
-                                <div>
+                                <div class="relative">
                                     <span class="text-down text-[10px] uppercase block" x-text="'CUT LOSS (' + calcPct(analysis.stop_loss, analysis.entry_price) + '%)'"></span>
                                     <span class="font-semibold text-down block mt-0.5" x-text="formatCurrency(analysis.stop_loss)">
                                         {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['stop_loss'], 0, ',', '.') : '$' . number_format($analysis['stop_loss'], 2) }}
                                     </span>
+                                    <span x-show="isHit('sl')" class="inline-block mt-0.5 px-1 py-0.2 text-[9px] font-bold rounded bg-down text-white">TERKENA SL</span>
                                 </div>
-                                <div>
+                                <div class="relative">
                                     <span class="text-up text-[10px] uppercase block" x-text="'TARGET TP 1 (+' + calcPct(analysis.take_profit_1, analysis.entry_price) + '%)'"></span>
                                     <span class="font-semibold text-up block mt-0.5" x-text="formatCurrency(analysis.take_profit_1)">
                                         {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_1'], 0, ',', '.') : '$' . number_format($analysis['take_profit_1'], 2) }}
                                     </span>
+                                    <span x-show="isHit('tp1')" class="inline-block mt-0.5 px-1 py-0.2 text-[9px] font-bold rounded bg-up text-white">HIT TP 1</span>
                                 </div>
-                                <div>
+                                <div class="relative">
                                     <span class="text-up text-[10px] uppercase block" x-text="'TARGET TP 2 (+' + calcPct(analysis.take_profit_2, analysis.entry_price) + '%)'"></span>
                                     <span class="font-semibold text-up block mt-0.5" x-text="formatCurrency(analysis.take_profit_2)">
                                         {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_2'], 0, ',', '.') : '$' . number_format($analysis['take_profit_2'], 2) }}
                                     </span>
+                                    <span x-show="isHit('tp2')" class="inline-block mt-0.5 px-1 py-0.2 text-[9px] font-bold rounded bg-up text-white">HIT TP 2</span>
+                                </div>
+                                <div class="col-span-2 relative border-t border-theme/60 pt-1" x-show="analysis.take_profit_3">
+                                    <span class="text-up text-[10px] uppercase block" x-text="'TARGET TP 3 (+' + calcPct(analysis.take_profit_3, analysis.entry_price) + '%)'"></span>
+                                    <span class="font-semibold text-up block mt-0.5" x-text="formatCurrency(analysis.take_profit_3)">
+                                        {{ $stock->currency === 'IDR' ? 'Rp ' . number_format($analysis['take_profit_3'] ?? 0, 0, ',', '.') : '$' . number_format($analysis['take_profit_3'] ?? 0, 2) }}
+                                    </span>
+                                    <span x-show="isHit('tp3')" class="inline-block mt-0.5 px-1 py-0.2 text-[9px] font-bold rounded bg-up text-white">HIT TP 3</span>
                                 </div>
                             </div>
 
-                            <div class="text-[11px] text-muted leading-relaxed" x-text="analysis.notes">
-                                {{ $analysis['notes'] }}
+                            <div class="text-[11px] text-muted leading-relaxed bg-surface p-2 rounded border border-theme">
+                                <span class="font-semibold text-main block text-[10px] uppercase mb-0.5">Analisa Rasional:</span>
+                                <span x-text="analysis.notes">
+                                    {{ $analysis['notes'] }}
+                                </span>
                             </div>
                         </div>
                     </template>
@@ -562,18 +577,22 @@
                     <div class="bg-panel p-2.5 rounded border border-theme">
                         <span class="text-[10px] text-down uppercase block" x-text="'CUT LOSS (' + calcPct(analysis.stop_loss, analysis.entry_price) + '%)'"></span>
                         <span class="font-bold text-down block mt-1" x-text="formatCurrency(analysis.stop_loss)"></span>
+                        <span x-show="isHit('sl')" class="inline-block mt-1 px-1.5 py-0.5 text-[9px] font-bold rounded bg-down text-white">TERKENA SL</span>
                     </div>
                     <div class="bg-panel p-2.5 rounded border border-theme">
                         <span class="text-[10px] text-up uppercase block" x-text="'TARGET TP 1 (+' + calcPct(analysis.take_profit_1, analysis.entry_price) + '%)'"></span>
                         <span class="font-bold text-up block mt-1" x-text="formatCurrency(analysis.take_profit_1)"></span>
+                        <span x-show="isHit('tp1')" class="inline-block mt-1 px-1.5 py-0.5 text-[9px] font-bold rounded bg-up text-white">HIT TP 1</span>
                     </div>
                     <div class="bg-panel p-2.5 rounded border border-theme">
                         <span class="text-[10px] text-up uppercase block" x-text="'TARGET TP 2 (+' + calcPct(analysis.take_profit_2, analysis.entry_price) + '%)'"></span>
                         <span class="font-bold text-up block mt-1" x-text="formatCurrency(analysis.take_profit_2)"></span>
+                        <span x-show="isHit('tp2')" class="inline-block mt-1 px-1.5 py-0.5 text-[9px] font-bold rounded bg-up text-white">HIT TP 2</span>
                     </div>
                     <div class="bg-panel p-2.5 rounded border border-theme">
                         <span class="text-[10px] text-up uppercase block" x-text="'TARGET TP 3 (+' + calcPct(analysis.take_profit_3, analysis.entry_price) + '%)'"></span>
                         <span class="font-bold text-up block mt-1" x-text="formatCurrency(analysis.take_profit_3)"></span>
+                        <span x-show="isHit('tp3')" class="inline-block mt-1 px-1.5 py-0.5 text-[9px] font-bold rounded bg-up text-white">HIT TP 3</span>
                     </div>
                     <div class="bg-panel p-2.5 rounded border border-theme">
                         <span class="text-[10px] text-muted uppercase block">Risk:Reward Ratio</span>
@@ -588,7 +607,10 @@
                     <svg class="w-4 h-4 text-brand shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                     </svg>
-                    <span x-text="analysis?.notes || ''"></span>
+                    <div>
+                        <span class="font-semibold text-main block text-[10px] uppercase mb-0.5">Analisa Rasional:</span>
+                        <span x-text="analysis?.notes || ''"></span>
+                    </div>
                 </div>
                 <span class="text-[10px] text-muted italic whitespace-nowrap">Bukan rekomendasi investasi.</span>
             </div>
@@ -1033,6 +1055,8 @@
             stockSector: config.sector || 'Umum',
             accuracyRating: Number(config.accuracyRating || 50),
             currentPrice: Number(config.currentPrice || 0),
+            dayHigh: Number(config.dayHigh || config.currentPrice || 0),
+            dayLow: Number(config.dayLow || config.currentPrice || 0),
             formattedPrice: config.formattedPrice || '',
             changePrice: Number(config.changePrice || 0),
             changePercent: Number(config.changePercent || 0),
@@ -1177,6 +1201,26 @@
                 const b = Number(base);
                 if (!b || isNaN(t) || isNaN(b)) return 0;
                 return Math.round(((t - b) / b) * 1000) / 10;
+            },
+
+            isHit(type) {
+                if (!this.analysis || !this.currentPrice) return false;
+                const price = Number(this.currentPrice);
+                const high = Math.max(price, Number(this.dayHigh || price));
+                const low = Math.min(price, Number(this.dayLow || price));
+                if (type === 'tp1' && this.analysis.take_profit_1) {
+                    return high >= Number(this.analysis.take_profit_1);
+                }
+                if (type === 'tp2' && this.analysis.take_profit_2) {
+                    return high >= Number(this.analysis.take_profit_2);
+                }
+                if (type === 'tp3' && this.analysis.take_profit_3) {
+                    return high >= Number(this.analysis.take_profit_3);
+                }
+                if (type === 'sl' && this.analysis.stop_loss) {
+                    return low <= Number(this.analysis.stop_loss);
+                }
+                return false;
             },
 
             async loadWatchlistChips() {

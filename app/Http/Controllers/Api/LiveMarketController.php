@@ -29,7 +29,7 @@ class LiveMarketController extends Controller
     {
         $symbols = $request->filled('symbols') ? explode(',', $request->symbols) : null;
 
-        $query = Stock::where('is_active', true);
+        $query = Stock::notSuspended();
         if ($symbols) {
             $expandedSymbols = [];
             foreach ($symbols as $s) {
@@ -214,7 +214,7 @@ class LiveMarketController extends Controller
         $qWithSlash = strlen($qNoSlash) === 6 ? substr($qNoSlash, 0, 3).'/'.substr($qNoSlash, 3, 3) : $q;
 
         // Bucket 1: kode persis sama
-        $exact = Stock::where('is_active', true)
+        $exact = Stock::notSuspended()
             ->where(function ($w) use ($q, $qNoSlash, $qWithSlash) {
                 $w->where('symbol', $q)
                     ->orWhere('symbol', $q.'.JK')
@@ -225,7 +225,7 @@ class LiveMarketController extends Controller
             ->limit(8)->get();
 
         // Bucket 2: kode diawali q
-        $startsWith = Stock::where('is_active', true)
+        $startsWith = Stock::notSuspended()
             ->where(function ($w) use ($q, $qNoSlash, $qWithSlash) {
                 $w->where('symbol', 'like', $q.'%')
                     ->orWhere('symbol', 'like', $qNoSlash.'%')
@@ -236,7 +236,7 @@ class LiveMarketController extends Controller
             ->limit(8)->get();
 
         // Bucket 3: kata dalam nama diawali q
-        $nameMatches = Stock::where('is_active', true)
+        $nameMatches = Stock::notSuspended()
             ->where(function ($w) use ($q) {
                 $w->where('name', 'like', $q.'%')
                     ->orWhere('name', 'like', '% '.$q.'%');

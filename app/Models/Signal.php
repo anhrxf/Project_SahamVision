@@ -71,4 +71,88 @@ class Signal extends Model
             default => $this->signal_type,
         };
     }
+
+    public function getTp1PctAttribute(): ?float
+    {
+        if (! $this->entry_price || ! $this->take_profit_1 || $this->entry_price <= 0) {
+            return null;
+        }
+
+        return round((($this->take_profit_1 - $this->entry_price) / $this->entry_price) * 100, 2);
+    }
+
+    public function getTp2PctAttribute(): ?float
+    {
+        if (! $this->entry_price || ! $this->take_profit_2 || $this->entry_price <= 0) {
+            return null;
+        }
+
+        return round((($this->take_profit_2 - $this->entry_price) / $this->entry_price) * 100, 2);
+    }
+
+    public function getTp3PctAttribute(): ?float
+    {
+        if (! $this->entry_price || ! $this->take_profit_3 || $this->entry_price <= 0) {
+            return null;
+        }
+
+        return round((($this->take_profit_3 - $this->entry_price) / $this->entry_price) * 100, 2);
+    }
+
+    public function getSlPctAttribute(): ?float
+    {
+        if (! $this->entry_price || ! $this->stop_loss || $this->entry_price <= 0) {
+            return null;
+        }
+
+        return round((($this->stop_loss - $this->entry_price) / $this->entry_price) * 100, 2);
+    }
+
+    public function isTp1Hit(?float $price = null, ?float $high = null): bool
+    {
+        if (! $this->take_profit_1 || $this->take_profit_1 <= 0) {
+            return false;
+        }
+
+        $checkPrice = $price ?? $this->stock?->current_price ?? 0;
+        $checkHigh = $high ?? $this->stock?->day_high ?? 0;
+
+        return ($checkPrice > 0 && $checkPrice >= $this->take_profit_1) || ($checkHigh > 0 && $checkHigh >= $this->take_profit_1);
+    }
+
+    public function isTp2Hit(?float $price = null, ?float $high = null): bool
+    {
+        if (! $this->take_profit_2 || $this->take_profit_2 <= 0) {
+            return false;
+        }
+
+        $checkPrice = $price ?? $this->stock?->current_price ?? 0;
+        $checkHigh = $high ?? $this->stock?->day_high ?? 0;
+
+        return ($checkPrice > 0 && $checkPrice >= $this->take_profit_2) || ($checkHigh > 0 && $checkHigh >= $this->take_profit_2);
+    }
+
+    public function isTp3Hit(?float $price = null, ?float $high = null): bool
+    {
+        if (! $this->take_profit_3 || $this->take_profit_3 <= 0) {
+            return false;
+        }
+
+        $checkPrice = $price ?? $this->stock?->current_price ?? 0;
+        $checkHigh = $high ?? $this->stock?->day_high ?? 0;
+
+        return ($checkPrice > 0 && $checkPrice >= $this->take_profit_3) || ($checkHigh > 0 && $checkHigh >= $this->take_profit_3);
+    }
+
+    public function isSlHit(?float $price = null, ?float $low = null): bool
+    {
+        if (! $this->stop_loss || $this->stop_loss <= 0) {
+            return false;
+        }
+
+        $checkPrice = $price ?? $this->stock?->current_price ?? 0;
+        $checkLow = $low ?? $this->stock?->day_low ?? 0;
+
+        return ($checkPrice > 0 && $checkPrice <= $this->stop_loss) || ($checkLow > 0 && $checkLow <= $this->stop_loss);
+    }
 }

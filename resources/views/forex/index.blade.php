@@ -60,10 +60,16 @@
                 </a>
             </div>
 
-            <!-- Total Pairs Indicator -->
-            <span class="text-xs text-muted tabular-nums">
-                Menampilkan {{ $pairs->firstItem() ?? 0 }}-{{ $pairs->lastItem() ?? 0 }} dari {{ $pairs->total() }} pair
-            </span>
+            <!-- Action & Indicator -->
+            <div class="flex items-center gap-2">
+                <a href="{{ route('signals.forex') }}" class="btn btn-secondary text-xs inline-flex items-center gap-1.5 py-1 px-2.5">
+                    <span>Sinyal Forex</span>
+                    <span class="h-1.5 w-1.5 rounded-full bg-up"></span>
+                </a>
+                <span class="text-xs text-muted tabular-nums">
+                    Menampilkan {{ $pairs->firstItem() ?? 0 }}-{{ $pairs->lastItem() ?? 0 }} dari {{ $pairs->total() }} pair
+                </span>
+            </div>
         </div>
 
         <!-- Search & Sorting Bar -->

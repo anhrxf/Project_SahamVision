@@ -9,13 +9,17 @@
     <div class="bg-surface border border-theme rounded p-3">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
-                <h1 class="text-lg font-bold text-main tracking-tight">Sinyal Forex &amp; Komoditas</h1>
+                <div class="flex items-center gap-2 mb-1">
+                    <span class="inline-flex p-0.5 rounded-full bg-panel border border-theme text-xs">
+                        <a href="{{ route('signals.index') }}" class="pill text-muted hover:text-main">Saham IDX</a>
+                        <span class="pill active cursor-default">Forex &amp; Logam</span>
+                    </span>
+                    <span class="text-[10px] px-2 py-0.5 rounded font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20">Long / Short</span>
+                </div>
+                <h1 class="text-lg font-bold text-main tracking-tight">Sinyal Forex &amp; Logam Mulia</h1>
                 <p class="text-xs text-muted mt-0.5">Sinyal teknikal pair forex dan logam mulia dengan pendekatan long/short, stop loss &amp; take profit dalam pips. <span class="text-brand font-medium">Bukan rekomendasi investasi.</span></p>
             </div>
             <div class="flex items-center gap-2">
-                <a href="{{ route('signals.index') }}" class="btn btn-secondary text-xs">
-                    Sinyal Saham IDX
-                </a>
                 <a href="{{ route('forex.index') }}" class="btn btn-primary text-xs">
                     Terminal Forex
                 </a>
